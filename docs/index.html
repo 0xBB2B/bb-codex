@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BB-Spec · 让 Codex 按项目规范开发</title>
+  <meta name="description" content="BB-Spec 是开源的 Codex 开发规范插件。按文件选用规范，先写失败测试，再实现、复核和验收。长任务可从项目记录接着做，支持自定义语言、框架与引擎规范。">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="canonical" href="https://0xbb2b.github.io/bb-codex/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="BB-Spec · 让 Codex 按项目规范开发">
+  <meta property="og:description" content="从第一条失败测试，到换个会话继续验收。查看工作流示例、安装命令和可扩展的规范包。">
+  <meta property="og:url" content="https://0xbb2b.github.io/bb-codex/">
+  <meta property="og:image" content="https://0xbb2b.github.io/bb-codex/assets/spec-layers.webp">
+  <meta property="og:image:alt" content="三层悬浮蓝色玻璃板，上层嵌有终端符号">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
+  <link rel="stylesheet" href="./assets/page.css">
+  <script defer src="./assets/page.js"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">跳到正文</a>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="diagonal" viewBox="0 0 24 24">
+      <path d="M5 19 19 5M6 5h13v13"/>
+    </symbol>
+    <symbol id="down" viewBox="0 0 24 24">
+      <path d="M12 4v16m-7-7 7 7 7-7"/>
+    </symbol>
+    <symbol id="copy" viewBox="0 0 24 24">
+      <rect x="8" y="8" width="12.5" height="13" rx="3"/>
+      <path d="M15.5 5V4.5A2.5 2.5 0 0 0 13 2H6a3 3 0 0 0-3 3v8a2.5 2.5 0 0 0 2.5 2.5"/>
+    </symbol>
+    <symbol id="tick" viewBox="0 0 24 24">
+      <path d="m4 12 5 5L20 6"/>
+    </symbol>
+    <symbol id="branch" viewBox="0 0 24 24">
+      <circle cx="6" cy="17.5" r="3"/><circle cx="18" cy="6" r="3"/>
+      <path d="M6 3v11.5M18 9q0 8.5-9 8.5"/>
+    </symbol>
+    <symbol id="plus" viewBox="0 0 24 24">
+      <path d="M4 12h16M12 4v16"/>
+    </symbol>
+    <symbol id="layers" viewBox="0 0 24 24">
+      <path d="m2 7 10-5 10 5-10 5Zm0 5 10 5 10-5M2 17l10 5 10-5"/>
+    </symbol>
+  </svg>
+
+  <header class="masthead">
+    <div class="wrap head">
+      <a class="brand" href="#top" aria-label="BB-Spec 首页">
+        <img src="./assets/mark.svg" width="31" height="31" alt="">
+        BB-Spec
+      </a>
+      <nav aria-label="主导航">
+        <a href="#workflow">工作流</a>
+        <a href="#packs">规范包</a>
+        <a href="#install">安装</a>
+        <a href="#faq">常见问题</a>
+      </nav>
+      <a class="repo" href="https://github.com/0xBB2B/bb-codex">GitHub
+        <svg class="icon" aria-hidden="true"><use href="#diagonal"/></svg>
+      </a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="product">
+      <div class="intro">
+        <div class="package"><span class="signal"></span>bb-spec@0xbb <span class="version">v1.0.0</span></div>
+        <h1 id="product">BB-Spec</h1>
+        <p class="lead">让 Codex 按你的规范开发。</p>
+        <p class="summary">根据项目文件选用开发规范，先写测试，再做实现。<br class="wide">每一步都留下验证记录，换个会话也能继续。</p>
+        <div class="actions">
+          <a class="button primary" href="#install">开始安装<svg class="icon" aria-hidden="true"><use href="#down"/></svg></a>
+          <button type="button" class="button secondary" data-copy="install-command" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#copy"/></svg><span>复制安装命令</span>
+          </button>
+        </div>
+      </div>
+      <div class="art" aria-hidden="true">
+        <img src="./assets/spec-layers.webp" width="1254" height="1254" alt="" fetchpriority="high">
+      </div>
+    </section>
+
+    <section id="workflow" class="band block" aria-labelledby="flow-title">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">工作流示例</p>
+            <h2 id="flow-title">从失败测试到验收</h2>
+          </div>
+          <a class="text-link" href="https://github.com/0xBB2B/bb-codex/blob/main/docs/verification.md">查看实测记录<svg class="icon" aria-hidden="true"><use href="#diagonal"/></svg></a>
+        </div>
+        <fieldset class="example">
+          <legend class="sr-only">切换运费修复示例的步骤</legend>
+          <div class="demo">
+            <input class="sr-only" type="radio" name="step" id="requirements" aria-controls="case-goal" checked>
+            <label for="requirements">
+              <span class="number">01</span>
+              <span>明确需求<small>确认免邮门槛的边界</small></span>
+            </label>
+            <input class="sr-only" type="radio" name="step" id="reproduce" aria-controls="case-failure">
+            <label for="reproduce">
+              <span class="number">02</span>
+              <span>复现问题<small>找到两个失败的用例</small></span>
+            </label>
+            <input class="sr-only" type="radio" name="step" id="implement" aria-controls="case-change">
+            <label for="implement">
+              <span class="number">03</span>
+              <span>修改实现<small>修正免邮判断条件</small></span>
+            </label>
+            <input class="sr-only" type="radio" name="step" id="verify" aria-controls="case-done">
+            <label for="verify">
+              <span class="number">04</span>
+              <span>复核验收<small>重跑测试，记录结果</small></span>
+            </label>
+
+            <div class="window">
+              <div class="toolbar">
+                <span><svg class="icon" aria-hidden="true"><use href="#branch"/></svg>fix/freight</span>
+                <span>Go · 运费计算</span>
+              </div>
+              <div class="pane" id="case-goal">
+                <p class="bubble">订单刚好满额也要免邮。门槛设为 0 时，关闭免邮。</p>
+                <h3><img src="./assets/mark.svg" width="22" height="22" alt="">Codex</h3>
+                <p>先确认这两种情况。假设固定运费为 5 分，所有金额都以分为单位。</p>
+                <table>
+                  <thead><tr><th>订单金额</th><th>免邮门槛</th><th>应收运费</th></tr></thead>
+                  <tbody>
+                    <tr><td>100</td><td>100</td><td>0</td></tr>
+                    <tr><td>101</td><td>0</td><td>5</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="pane" id="case-failure">
+                <h3><span class="status fail">×</span>两条断言失败</h3>
+                <p>先不改实现。用新测试检查当前行为，确认运费具体错在哪里。</p>
+                <pre class="output"><code>$ go test -run TestFreight ./service
+
+<span class="failed">FAIL</span>  Freight(100, 100, 5)
+      实收 5 分，预期 0 分
+<span class="failed">FAIL</span>  Freight(101, 0, 5)
+      实收 0 分，预期 5 分</code></pre>
+              </div>
+              <div class="pane" id="case-change">
+                <h3>只改免邮条件</h3>
+                <p>先判断门槛是否大于 0，再判断订单金额是否达到门槛。保留原来的测试断言。</p>
+                <div class="diff">
+                  <div>service/freight.go <span>逻辑示意</span></div>
+                  <pre><code><del>− if amount &gt; threshold {</del><ins>+ if threshold &gt; 0 &amp;&amp; amount &gt;= threshold {</ins>      return 0
+  }
+  return fee</code></pre>
+                </div>
+              </div>
+              <div class="pane" id="case-done">
+                <h3><span class="status pass"><svg class="icon" aria-hidden="true"><use href="#tick"/></svg></span>5 个用例全部通过</h3>
+                <p>重跑同一组测试和完整测试，核对边界条件，补齐 README，保留原有笔记。</p>
+                <pre class="output"><code>$ go test -count=1 -cover ./...
+<span class="passed">ok</span>    example.org/shop/service
+      coverage: 100.0% of statements</code></pre>
+                <p class="footnote">覆盖率仅指这个示例的 service 包。验收结果记录在 <code>PROGRESS.md</code>。</p>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+        <p class="resume"><span class="infinity" aria-hidden="true">∞</span><span><strong>在 Persistent 模式下接着做。</strong>恢复会话时，Codex 会核对任务记录和当前改动。已绑定的文件变了，就先重新验证。<a href="https://github.com/0xBB2B/bb-codex/blob/main/plugins/bb-spec/skills/bb-spec/references/persistent.md">了解断点恢复</a></span></p>
+      </div>
+    </section>
+
+    <section id="packs" class="wrap block split" aria-labelledby="packs-title">
+      <div>
+        <p class="eyebrow">规范包</p>
+        <h2 id="packs-title">按技术栈选规则</h2>
+        <p class="section-copy">4 个内置包，11 份规范。Codex 根据文件路径、最近的模块配置和任务标签，读取本次需要的规则。</p>
+        <a class="text-link" href="https://github.com/0xBB2B/bb-codex/blob/main/plugins/bb-spec/skills/bb-spec/references/setup.md">编写自己的规范包<svg class="icon" aria-hidden="true"><use href="#diagonal"/></svg></a>
+      </div>
+      <div>
+        <ul class="pack-list">
+          <li><a href="https://github.com/0xBB2B/bb-codex/tree/main/plugins/bb-spec/skills/bb-spec/packs/frontend">
+            <span class="pack-name"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M3 9h18M9 9v11"/></svg>前端通用</span>
+            <span>请求、错误提示、状态管理</span>
+            <svg class="icon" aria-hidden="true"><use href="#diagonal"/></svg>
+          </a></li>
+          <li><a href="https://github.com/0xBB2B/bb-codex/tree/main/plugins/bb-spec/skills/bb-spec/packs/vue">
+            <span class="pack-name"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4h7l3 5 3-5h7L12 21ZM6.5 4 12 13l5.5-9"/></svg>Vue</span>
+            <span>组件、构建工具、依赖管理</span>
+            <svg class="icon" aria-hidden="true"><use href="#diagonal"/></svg>
+          </a></li>
+          <li><a href="https://github.com/0xBB2B/bb-codex/tree/main/plugins/bb-spec/skills/bb-spec/packs/backend">
+            <span class="pack-name"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="3" width="19" height="7" rx="2.5"/><rect x="2.5" y="14" width="19" height="7" rx="2.5"/><path d="M6.5 6.5h1M6.5 17.5h1"/></svg>后端通用</span>
+            <span>接口、数据库、认证与授权等</span>
+            <svg class="icon" aria-hidden="true"><use href="#diagonal"/></svg>
+          </a></li>
+          <li><a href="https://github.com/0xBB2B/bb-codex/tree/main/plugins/bb-spec/skills/bb-spec/packs/go">
+            <span class="pack-name"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-14-4 18"/></svg>Go</span>
+            <span>代码分层、测试组织、版本策略</span>
+            <svg class="icon" aria-hidden="true"><use href="#diagonal"/></svg>
+          </a></li>
+        </ul>
+        <div class="extension">
+          <svg class="icon" aria-hidden="true"><use href="#layers"/></svg>
+          <div><h3>添加语言或游戏引擎</h3>
+            <p>把 <code>pack.json</code> 和 Markdown 规则放进项目的 <code>.bb-spec/packs/</code>。可以参考 <a href="https://github.com/0xBB2B/bb-codex/tree/main/examples/packs/godot">Godot</a> 和 <a href="https://github.com/0xBB2B/bb-codex/tree/main/examples/packs/rust">Rust</a> 示例，按需启用。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="band block" aria-labelledby="install-title">
+      <div class="wrap split">
+        <div>
+          <p class="eyebrow">快速开始</p>
+          <h2 id="install-title">安装 BB-Spec</h2>
+          <p class="section-copy">需要支持插件的 Codex CLI、Git 和 Python 3.9 或更高版本。</p>
+          <a class="text-link" href="https://github.com/0xBB2B/bb-codex#安装">查看完整安装说明<svg class="icon" aria-hidden="true"><use href="#diagonal"/></svg></a>
+        </div>
+        <ol class="setup">
+          <li>
+            <h3>在终端里运行</h3>
+            <div class="command">
+              <pre><code id="install-command">codex plugin marketplace add 0xBB2B/bb-codex
+codex plugin add bb-spec@0xbb</code></pre>
+              <button type="button" class="copy" data-copy="install-command" aria-label="复制两行安装命令" hidden><svg class="icon" aria-hidden="true"><use href="#copy"/></svg></button>
+            </div>
+          </li>
+          <li>
+            <h3>在目标项目新开会话，对 Codex 说</h3>
+            <div class="command">
+              <pre><code id="project-prompt">$bb-spec:bb-spec 接入当前项目，保留已有项目规则。</code></pre>
+              <button type="button" class="copy" data-copy="project-prompt" aria-label="复制项目接入提示词" hidden><svg class="icon" aria-hidden="true"><use href="#copy"/></svg></button>
+            </div>
+            <p class="hint">接入后可以直接描述开发任务。要启用自动检查，请在 Codex 的 <code>/hooks</code> 中审阅并信任相应钩子。</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="faq" class="wrap block split" aria-labelledby="faq-title">
+      <h2 id="faq-title">常见问题</h2>
+      <div class="questions">
+        <details>
+          <summary>每次都要点名 BB-Spec 吗？<svg class="icon" aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p>通常不用。每个项目接入一次，<code>AGENTS.md</code> 就会提示 Codex 在开发、修复和审查时使用 BB-Spec。想明确指定时，在请求前加 <code>$bb-spec:bb-spec</code>。</p>
+        </details>
+        <details>
+          <summary>换了会话，怎么继续上次的工作？<svg class="icon" aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p>在原项目和工作分支中说“继续上次的运费修复，先核对断点和文件变化”。把运费修复换成你的任务名。进度保存在项目内，Persistent 模式由 Codex 客户端控制。</p>
+        </details>
+        <details>
+          <summary>接入会改已有文件或自动提交吗？<svg class="icon" aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p>接入时按需创建 <code>.bb-spec.yaml</code> 和缓存忽略文件，向 <code>AGENTS.md</code> 追加一段项目指引，保留已有内容。提交、推送和发布都需要对应授权。</p>
+        </details>
+        <details>
+          <summary>怎么更新或卸载插件？<svg class="icon" aria-hidden="true"><use href="#plus"/></svg></summary>
+          <p>从 GitHub 安装后，先运行 <code>codex plugin marketplace upgrade 0xbb</code>，再运行 <code>codex plugin add bb-spec@0xbb</code> 并新开会话。卸载用 <code>codex plugin remove bb-spec@0xbb</code>。个人规则、项目文档和已有指引会保留。</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <div class="credit"><img src="./assets/mark.svg" width="24" height="24" alt="">BB-Spec <span>by <a href="https://github.com/0xBB2B">0xBB2B</a></span></div>
+    <div class="foot-links">
+      <a href="https://github.com/0xBB2B/bb-codex/blob/main/LICENSE">MIT License</a>
+      <a href="https://github.com/0xBB2B/bb-codex/issues">反馈问题</a>
+      <a href="#top">回到顶部<svg class="icon up" aria-hidden="true"><use href="#down"/></svg></a>
+    </div>
+  </footer>
+  <div class="toast" id="feedback" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

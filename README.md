@@ -1,5 +1,7 @@
 # BB-Spec · Codex 版
 
+[项目主页](https://0xbb2b.github.io/bb-codex/) · [工作流示例](https://0xbb2b.github.io/bb-codex/#workflow) · [安装与接入](https://0xbb2b.github.io/bb-codex/#install)
+
 `bb-spec@0xbb` 把开发约束、需求、测试、实现和复核放在一个 Codex 插件里。可以从已有的 `.bb-spec` 项目接着做，也可以只用需要的技术规范。长任务把目标、进度和证据留在项目中，换会话后可核对再继续。
 
 ## 安装
