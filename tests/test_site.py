@@ -7,7 +7,7 @@ from urllib.parse import urljoin, urlsplit
 from support import PLUGIN, ROOT, ProjectTest
 
 SITE = ROOT / "docs"
-HOME = "https://0xbb2b.github.io/bb-codex/"
+HOME = "https://0xbb.me/bb-codex/"
 REPO = "https://github.com/0xBB2B/bb-codex"
 
 
@@ -48,6 +48,10 @@ class SiteTest(ProjectTest):
         page = Page()
         self.assertTrue((SITE / ".nojekyll").is_file())
         self.assertIn(("link", {"rel": "canonical", "href": HOME}), page.elements)
+        metadata = {a["property"]: a["content"] for t, a in page.elements if t == "meta" and "property" in a}
+        self.assertEqual(metadata["og:url"], HOME)
+        self.assertTrue(metadata["og:image"].startswith(HOME))
+        self.assertTrue((SITE / metadata["og:image"][len(HOME):]).is_file())
         self.assertIn(HOME, (ROOT / "README.md").read_text())
         self.assertEqual(sum(tag == "h1" for tag, _ in page.elements), 1)
         for tag, attrs in page.elements:
@@ -86,10 +90,12 @@ class SiteTest(ProjectTest):
         labels = {a["for"] for t, a in page.elements if t == "label" and "for" in a}
         self.assertEqual(len(steps), 4)
         self.assertEqual(sum("checked" in a for a in steps), 1)
+        css = (SITE / "assets/page.css").read_text()
         for step in steps:
             self.assertEqual(step["type"], "radio")
             self.assertIn(step["id"], labels)
             self.assertIn(step["aria-controls"], page.ids)
+            self.assertIn(f"#{step['id']}:checked ~ .window #{step['aria-controls']}", css)
 
     @skipUnless(shutil.which("node"), "未安装 Node.js")
     def test_script_syntax(self):
