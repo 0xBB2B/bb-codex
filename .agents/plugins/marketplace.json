@@ -1,0 +1,12 @@
+{
+  "name": "0xbb",
+  "interface": { "displayName": "0xbb" },
+  "plugins": [
+    {
+      "name": "bb-spec",
+      "source": { "source": "local", "path": "./plugins/bb-spec" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}

@@ -1,0 +1,1034 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>界面原型</title>
+<style>
+  :root {
+    --shell-bg: #26282c;
+    --shell-line: #3a3d43;
+    --shell-text: #d4d4d4;
+    --shell-muted: #8f949b;
+    --accent: #8e9aa8;
+    --pick-bg: #33363c;
+    --pick-text: #e6e6e6;
+    --grid: rgba(255, 255, 255, .03);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    min-width: 960px;
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    font: 12px/1.6 ui-monospace, Menlo, "PingFang SC", "Microsoft YaHei", monospace;
+    color: var(--shell-text);
+    background-color: var(--shell-bg);
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  .tag {
+    display: inline-block;
+    padding: 1px 8px;
+    border: 1px dashed var(--accent);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .side {
+    height: 100vh;
+    overflow-y: auto;
+    border-right: 1px dashed var(--accent);
+  }
+  .side-head { padding: 12px 14px; border-bottom: 1px solid var(--shell-line); }
+  .side-head h1 { margin: 10px 0 2px; font-size: 14px; }
+  .side-head p { margin: 0; font-size: 11px; color: var(--shell-muted); }
+  .side-body { padding: 14px 12px; }
+  .side-body h3 { margin: 14px 0 6px; font-size: 12px; font-weight: 500; color: var(--shell-muted); }
+  .pick { display: flex; flex-direction: column; gap: 4px; }
+  .pick button {
+    padding: 5px 10px;
+    border: 1px solid var(--shell-line);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .pick select {
+    padding: 5px 10px;
+    border: 1px solid var(--accent);
+    background: var(--shell-bg);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .pick button:hover { border-color: var(--accent); }
+  .pick button[aria-pressed="true"] { border-color: var(--accent); background: var(--pick-bg); color: var(--pick-text); font-weight: 600; }
+
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100vh;
+    min-width: 0;
+    padding: 0 6px 6px;
+  }
+  .frame-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 5px 2px 6px;
+    font-size: 12px;
+  }
+  .frame-left { flex: 0 1 auto; min-width: 0; display: flex; gap: 10px; padding-top: 5px; }
+  .frame-left strong { flex: none; font-weight: 600; white-space: nowrap; }
+  #frameTitle { color: var(--shell-muted); }
+  .frame-right { flex: 1 1 260px; min-width: 260px; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
+  #schemeBar, #schemePick, #themePick { display: contents; }
+  #themeBar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  #schemeBar:not([hidden]) + #themeBar { margin-left: 6px; padding-left: 10px; border-left: 1px solid var(--shell-line); }
+  #markBar { margin-right: 10px; }
+  #sideBar { flex-direction: row; align-items: center; margin-right: 4px; }
+  .vsep { align-self: stretch; width: 1px; margin: 0 6px; background: var(--shell-line); }
+  #sideGrid { display: flex; gap: 14px; min-height: 0; overflow: hidden; }
+  .side-cell { display: flex; flex: none; flex-direction: column; min-width: 0; min-height: 0; }
+  .side-cell-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 0 4px; }
+  .side-cell-head button { padding: 0 8px; border: 1px solid var(--shell-line); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  .side-cell-head button:hover { border-color: var(--accent); }
+  .side-view { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; border: 1px dashed var(--accent); }
+  .side-view iframe { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; outline: none; }
+  #single { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  #stageBox { flex: 1 1 0; min-height: 0; }
+  #changeList, .chg-list { flex: none; max-height: 25%; margin-top: 8px; overflow-y: auto; }
+  #changeList h3, .chg-list h3 { margin: 0 0 4px; font-size: 12px; font-weight: 500; color: var(--shell-muted); }
+  .scheme-label { margin-right: 2px; color: var(--shell-muted); }
+  .scheme-current { margin: 0 0 10px; color: var(--accent); font-weight: 600; }
+  .page-new { margin-left: 8px; padding: 0 6px; background: #C7D2FE; color: #1E1B4B; font-size: 12px; }
+  .chg-items { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+  .chg-item { display: flex; align-items: baseline; gap: 6px; min-width: 0; max-width: min(320px, 100%); padding: 4px 8px; border: 1px solid var(--shell-line); background: transparent; color: inherit; font: inherit; text-align: left; }
+  button.chg-item { cursor: pointer; }
+  button.chg-item:hover { border-color: var(--accent); }
+  button.chg-item:disabled { opacity: .5; cursor: not-allowed; }
+  .chg-desc { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .chg-badge { flex: none; padding: 0 6px; background: #C7D2FE; color: #1E1B4B; font-size: 12px; }
+  .chg-hint { margin: 4px 0 0; font-size: 11px; color: var(--shell-muted); }
+  .chg-hint:only-child { margin: 0; font-size: 12px; }
+  #changeList h3 .chg-hint, .chg-list h3 .chg-hint { display: inline; margin: 0 0 0 12px; font-weight: 400; }
+  .fitted { max-width: none; transform-origin: 0 0; outline: 1px dashed var(--accent); outline-offset: 2px; }
+  iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    outline: 1px dashed var(--accent);
+    outline-offset: 2px;
+    background: #fff;
+  }
+</style>
+</head>
+<body>
+  <aside class="side" aria-label="切换要看的内容">
+    <div class="side-head">
+      <span class="tag">设计说明 · 不属于页面</span>
+      <h1 id="sideTitle"></h1>
+      <p id="sideVersion"></p>
+    </div>
+    <div class="side-body">
+      <p class="scheme-current" id="schemeCurrent" hidden></p>
+      <h3>页面</h3>
+      <div class="pick" id="pagePick"></div>
+      <h3 id="stateLabel"></h3>
+      <div class="pick" id="statePick"></div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="frame-bar">
+      <div class="frame-left">
+        <strong>▼ 被设计的页面：只有这个框里的内容要实现</strong>
+        <span id="frameTitle"></span>
+      </div>
+      <div class="frame-right">
+        <span class="pick" id="markBar"><button id="markToggle" type="button" aria-pressed="true">■ 标出改动：开</button></span>
+        <span class="pick" id="sideBar" hidden></span>
+        <span id="schemeBar" hidden><span class="scheme-label">方案</span><span class="pick" id="schemePick"></span></span>
+        <span id="themeBar" hidden><span class="scheme-label">主题</span><span class="pick" id="themePick"></span></span>
+      </div>
+    </div>
+    <div id="sideGrid" hidden></div>
+    <div id="single">
+      <div id="stageBox"><iframe id="stage" title="被设计的页面" sandbox="allow-scripts"></iframe></div>
+      <div id="changeList"></div>
+    </div>
+  </main>
+
+<script>
+  function showPrototypeError(message) {
+    window.prototypeBroken = true;
+    window.errorShown = true;
+    const reason = String(message).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    document.getElementById('frameTitle').textContent = '原型填写有误';
+    document.getElementById('sideGrid').hidden = true;
+    const stage = document.getElementById('stage');
+    stage.hidden = false;
+    document.getElementById('single').hidden = false;
+    document.getElementById('changeList').replaceChildren();
+    window.stageLaidOut = false;
+    stage.className = '';
+    Object.assign(stage.style, { width: '', height: '', transform: '', marginLeft: '' });
+    // 刚取消隐藏就设 srcdoc，Chrome 会把框里页面按隐藏处理而整框白屏；先读一次布局强制同步样式
+    stage.offsetWidth;
+    stage.srcdoc = `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:16px;font:14px/1.6 Menlo,Consolas,monospace;color:#b42318;background:#fff"><strong>原型填写有误，这不是正式页面。</strong><br>${reason}</body></html>`;
+  }
+  window.addEventListener('error', (e) => showPrototypeError(e.message));
+</script>
+
+<script>
+/* PROTOTYPE-START
+   只改 PROTOTYPE-START 到 PROTOTYPE-END 之间的内容，这段之外是外壳，一律不改。
+
+   title：原型标题。version：第几版，每次按用户意见改完加 1。
+   css：页面样式，照项目根目录 DESIGN.md 和项目现有样式写，写了之后默认页面样式完全不生效。
+     不写时框里用默认页面样式，可以直接用的元素有
+     header、h1、main、.card、table、button、button.plain、.center、.alert、.bar、dl、.cards。
+     终端页面用 terminalCss，不用 css。
+   schemes：方案列表。id 用于 html 取值，label 是"方案 A"这样的短名，desc 是方案特点。只有一个方案时只留一项，外壳不显示任何方案切换。
+   themes：主题列表，格式 [{ id, label }]，label 是切换处显示的名字。打开时用第一套，
+     框里页面的根元素会带 data-theme="<id>"，样式可以写 [data-theme="<id>"] body { ... }。
+     只有 0 或 1 套时不显示主题切换。
+   pages：要设计的页面，每页一项。只放和现在产品不一样的页面，所有状态都和现在一样的页面不放。
+     id、name：页面标识和名字。
+     width：设计宽度，页面在真实设备上按多宽排版，写像素数（正整数），按 DESIGN.md「布局与断点」和项目实际取值，
+       比如手机 390、内容最多 1080 宽居中的页面 1080。外壳按它排版：比框窄时原尺寸居中，比框宽时等比缩小，并排时每格同样处理。
+       不写时页面按框的宽度排版。会随窗口变宽而铺满的页面（如后台、管理台）不写，终端页面不写。缩放由外壳负责，页面里不要写按窗口宽度放大或缩小页面的脚本。
+     stateLabel：第二组按钮的名字，多步交互写"步骤"，其他情况不写。
+     terminal：终端界面写 true。这时 html 写终端里的文字，<pre> 外面包好了，不用再写。
+       终端文字里的 < 和 & 要写成 &lt; 和 &amp;，否则会被当成标签吞掉。
+     terminalCss：终端页面的配色，照 DESIGN.md「终端界面」和项目实际输出写，比如
+       'body { background: #1e1e1e; } pre { color: #d4d4d4; } .ok { color: #4ec9b0; }'，
+       html 里用 <span class="ok">…</span> 上色。只对这一页生效。
+       只换配色，80 列宽度、等宽字体和自动换行由外壳固定。
+       不写时用外壳默认终端配色，颜色用 <span class="g">绿</span>、<span class="y">黄</span>、
+       <span class="b">蓝</span>、<span class="r">红</span>；默认配色只在项目没有命令行输出代码时用。
+     isNew：整页都是这次新加的页面写 true，左栏页面名字旁带「新增」，页面里不画标记。
+     states：这页的状态或步骤，每项有 id、name、html（框里的内容）。
+       只放和现在产品不一样的状态，每个状态至少有一处 data-chg；整页新加的页面放它自己的各种状态。
+       html 各方案相同时写字符串；不同时写 { 方案id: 内容 }，比如 { a: '...', b: '...' }，每个方案都要写。
+
+   改动标记：外壳按下面的声明在框里画标记、在框下面列出改动，标记不属于正式页面。
+     标的是这次需求相对现在产品的改动（紫色）：给改了的元素加属性
+       data-chg="add"：新增；data-chg="mod"：修改，再加 data-was="现在产品里原来的样子"，如 data-was="按钮文字是「提交」"；
+       data-chg="del"：删除，在原来的位置放一个空元素 <div data-chg="del" data-note="打印按钮"></div>，外壳把它画成占位条。
+     每个带 data-chg 的元素都要加 data-note="一句描述"，框下面的改动列表显示这句话。
+     终端页面写在 <span> 上，如 <span data-chg="mod" data-was="原来写「导出中」" data-note="进度提示改字">…</span>。
+     整页都是新加的页面：在页面上写 isNew: true，页面里不写 data-chg。
+     填写有误（框里显示「原型填写有误」）：data-chg 的值不是 add、mod、del；
+       mod 缺 data-was；带 data-chg 的元素缺 data-note。
+
+   框里的跳转：给元素加 data-go="页面id:状态id"，点击后框和左栏一起切换。
+   框里的普通链接和表单不会跳走，alert、浏览器本地存储也用不了，这些效果都用 data-go 切换状态来演示。
+   html 里需要 script 结束标签时，斜杠前要加反斜杠，写成 <\/script>，否则这段脚本会提前结束。
+*/
+const orderRows = [
+  ['A1024', '王小明', '¥ 320'],
+  ['A1023', '李华', '¥ 128'],
+  ['A1022', '张伟', '¥ 2,450'],
+];
+const skeleton = '<div class="card"><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div></div>';
+const exportBtn = {
+  normal: '<button data-chg="add" data-note="导出按钮">导出</button>',
+  empty: '<button disabled class="plain" data-chg="add" data-note="导出按钮（没有订单时不能点）">导出</button>',
+  loading: '<button disabled class="plain" data-chg="add" data-note="导出按钮（加载中不能点）">导出</button>',
+  error: '<button disabled class="plain" data-chg="add" data-note="导出按钮（加载失败时不能点）">导出</button>',
+};
+const listHead = (state) => `<header><h1>订单</h1>${exportBtn[state]}</header>`;
+const detailHead = '<header><h1>订单 A1024</h1><button class="plain" data-go="list:normal">返回订单列表</button></header>';
+
+const PROTOTYPE = {
+  title: '订单导出（示例）',
+  version: 1,
+  schemes: [
+    { id: 'a', label: '方案 A', desc: '表格' },
+    { id: 'b', label: '方案 B', desc: '卡片' },
+  ],
+  pages: [
+    {
+      id: 'list',
+      name: '订单列表',
+      states: [
+        {
+          id: 'normal',
+          name: '正常',
+          html: {
+            a: listHead('normal') + `<main><div data-chg="del" data-note="打印按钮"></div><div class="card"><table>
+              <thead><tr><th>订单号</th><th>客户</th><th data-chg="mod" data-was="金额列只显示数字" data-note="金额列加货币符号">金额</th></tr></thead>
+              <tbody data-chg="mod" data-was="点订单行没有反应" data-note="点订单行进入订单详情页">${orderRows.map(([id, who, money]) => `<tr data-go="detail:normal"><td>${id}</td><td>${who}</td><td>${money}</td></tr>`).join('')}</tbody>
+            </table></div></main>`,
+            b: listHead('normal') + `<main><div class="cards" data-chg="mod" data-was="订单是表格，点订单行没有反应" data-note="订单改成卡片，点卡片进入订单详情页">${orderRows.map(([id, who, money]) => `<div class="card" data-go="detail:normal"><strong>${money}</strong>${who}<br><span>${id}</span></div>`).join('')}</div></main>`,
+          },
+        },
+        {
+          id: 'empty',
+          name: '空数据',
+          html: listHead('empty') + '<main><div class="card center">还没有订单</div></main>',
+        },
+        {
+          id: 'loading',
+          name: '加载中',
+          html: listHead('loading') + `<main>${skeleton}</main>`,
+        },
+        {
+          id: 'error',
+          name: '出错',
+          html: listHead('error') + '<main><div class="alert">订单加载失败，请检查网络后重试。</div><p><button data-go="list:normal">重试</button></p></main>',
+        },
+      ],
+    },
+    {
+      id: 'detail',
+      name: '订单详情',
+      isNew: true,
+      states: [
+        {
+          id: 'normal',
+          name: '正常',
+          html: detailHead + `<main><div class="card"><dl>
+            <dt>客户</dt><dd>王小明</dd><dt>金额</dt><dd>¥ 320</dd><dt>下单时间</dt><dd>2026-11-01 10:24</dd>
+          </dl></div></main>`,
+        },
+        {
+          id: 'loading',
+          name: '加载中',
+          html: detailHead + `<main>${skeleton}</main>`,
+        },
+        {
+          id: 'error',
+          name: '出错',
+          html: detailHead + '<main><div class="alert">这笔订单读取失败。</div><p><button data-go="detail:normal">重试</button></p></main>',
+        },
+      ],
+    },
+    {
+      id: 'cli',
+      name: '终端界面（举例）',
+      isNew: true,
+      stateLabel: '步骤',
+      terminal: true,
+      states: [
+        {
+          id: 'step1',
+          name: '第 1 步：确认',
+          html: '<span class="b">$</span> shop export --month 2026-10\n\n本次导出 <span class="y">312</span> 笔订单，继续吗？(y/N) ',
+        },
+        {
+          id: 'step2',
+          name: '第 2 步：进度',
+          html: '<span class="b">$</span> shop export --month 2026-10\n\n本次导出 <span class="y">312</span> 笔订单，继续吗？(y/N) y\n\n[<span class="g">████████████</span>        ] 60%  187/312',
+        },
+        {
+          id: 'step3',
+          name: '第 3 步：完成',
+          html: '<span class="b">$</span> shop export --month 2026-10\n\n本次导出 <span class="y">312</span> 笔订单，继续吗？(y/N) y\n\n<span class="g">✓ 导出完成</span>  orders-2026-10.csv',
+        },
+      ],
+    },
+  ],
+};
+/* PROTOTYPE-END */
+</script>
+
+<script>
+  (() => {
+    if (window.prototypeBroken) return;
+
+    const DEFAULT_PAGE_CSS = `
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2933; background: #f5f7fa; }
+    header { display: flex; align-items: center; justify-content: space-between; padding: 14px 24px; background: #fff; border-bottom: 1px solid #e4e7eb; }
+    h1 { margin: 0; font-size: 18px; }
+    main { padding: 24px; }
+    .card { padding: 20px; background: #fff; border: 1px solid #e4e7eb; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #e4e7eb; }
+    th { color: #616e7c; font-weight: 500; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: #f0f4f8; }
+    button { padding: 6px 14px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; font: inherit; cursor: pointer; }
+    button.plain { background: #e4e7eb; color: #1f2933; }
+    .center { padding: 56px 0; text-align: center; color: #616e7c; }
+    .alert { padding: 12px 14px; border-radius: 6px; background: #fdecea; color: #b42318; }
+    .bar { height: 14px; margin: 14px 0; border-radius: 4px; background: #e4e7eb; animation: pulse 1.2s infinite; }
+    @keyframes pulse { 50% { opacity: .45; } }
+    dl { display: grid; grid-template-columns: 90px 1fr; gap: 8px; margin: 0; }
+    dt { color: #616e7c; } dd { margin: 0; }
+    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .cards .card { cursor: pointer; }
+    .cards .card:hover { background: #f0f4f8; }
+    .cards strong { display: block; font-size: 18px; }
+    .cards span { color: #616e7c; }
+    `;
+    const TERMINAL_LAYOUT_CSS = `
+      body { box-sizing: border-box; margin: 0; min-height: 100vh; padding: 8px; }
+      pre { width: 80ch; max-width: 100%; margin: 0; font: 14px/1.5 Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    `;
+    const TERMINAL_COLOR_CSS = `
+      body { background: #0b1730; }
+      pre { color: #d7e6ff; }
+      .g { color: #7ee7c1; } .y { color: #ffd479; } .b { color: #7fd4ff; } .r { color: #ff8f8f; }
+    `;
+    const FRAME_BRIDGE = `<script>document.addEventListener('click', (e) => {
+      if (e.target.closest('a[href]')) e.preventDefault();
+      const target = e.target.closest('[data-go]');
+      if (target) parent.postMessage({ go: target.dataset.go }, '*');
+    });<\/script>`;
+
+    const MARK_CSS = `
+      :root:not(.marks-off) [data-chg="add"], :root:not(.marks-off) [data-chg="mod"] { outline: 2px dashed #6366F1; }
+      [data-chg="del"] { display: inline-block; vertical-align: middle; white-space: nowrap; padding: 4px 8px; background: #E2E8F0; border: 1px dashed #94A3B8; color: #475569; font: 12px/1.5 Menlo, Consolas, monospace; text-decoration: line-through; }
+      [data-chg="del"]::before { content: "已删除：" attr(data-note); }
+      .mk-layer, .mk-mask-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2147483647; }
+      .mk-badge { position: absolute; padding: 0 6px; background: #C7D2FE; color: #1E1B4B; font: 12px/18px Menlo, Consolas, monospace; white-space: nowrap; pointer-events: auto; }
+      .mk-tip { display: none; position: absolute; top: 0; box-sizing: border-box; padding: 0 6px; background: #1E1B4B; color: #C7D2FE; }
+      .mk-show { display: block; }
+      .mk-right { left: 100%; margin-left: 6px; white-space: nowrap; }
+      .mk-left { right: 100%; margin-right: 6px; white-space: nowrap; }
+      .mk-badge:hover, .mk-badge:focus { z-index: 1; }
+      .mk-below { top: 100%; left: 0; margin-top: 4px; white-space: normal; }
+      .mk-mask { position: fixed; box-sizing: border-box; box-shadow: 0 0 0 100000px rgba(0, 0, 0, .6); pointer-events: none; animation: mk-mask-in 120ms ease-out both, mk-mask-out 200ms ease-in 1300ms forwards; }
+      @keyframes mk-mask-in { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes mk-mask-out { from { opacity: 1; } to { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { .mk-mask { animation: none; } }
+      .marks-off [data-chg="del"], .marks-off .mk-layer { display: none; }
+    `;
+    const MARK_BRIDGE = `<script>(() => {
+      const init = window.markInit;
+      const items = [];
+      let layer;
+      let maskLayer;
+      let mask;
+      let maskTarget;
+      let maskTimer;
+      const toShell = (msg) => parent.postMessage(Object.assign({ token: init.token }, msg), '*');
+      const maxY = () => Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      let expect = null;
+      const moveTo = (y) => {
+        expect = Math.min(y, maxY());
+        window.scrollTo({ top: expect, behavior: 'instant' });
+      };
+      const report = (restored) => toShell({ scroll: window.scrollY, ratio: maxY() ? window.scrollY / maxY() : undefined, restored });
+      window.addEventListener('scroll', () => {
+        const mine = expect !== null && Math.abs(window.scrollY - expect) <= 2;
+        expect = null;
+        if (!mine) report();
+      });
+      window.addEventListener('message', (e) => {
+        const d = e.data;
+        if (e.source !== parent || !d) return;
+        if (typeof d.scrollRatio === 'number') moveTo(d.scrollRatio * maxY());
+        if (!init.has) return;
+        if (typeof d.scale === 'number' && d.scale > 0) applyScale(d.scale);
+        if (typeof d.marks === 'boolean') setMarks(d.marks);
+        if (typeof d.locate === 'number') locate(d.locate);
+      });
+      if (init.scroll) {
+        moveTo(init.scroll.y !== undefined ? init.scroll.y : init.scroll.ratio * maxY());
+        report(true);
+      }
+      if (!init.has) return;
+
+      const KINDS = ['add', 'mod', 'del'];
+      const NAMES = { add: '新增', mod: '修改' };
+      const read = (node) => {
+        const text = (node.textContent || '').trim().slice(0, 20);
+        const kind = node.getAttribute('data-chg');
+        if (!KINDS.includes(kind)) throw new Error('data-chg 的值要写 add、mod 或 del，现在是「' + kind + '」（元素内容：' + text + '）');
+        if (kind === 'mod' && !node.getAttribute('data-was')) throw new Error('data-chg="mod" 的元素缺少 data-was（元素内容：' + text + '）');
+        const note = node.getAttribute('data-note');
+        if (!note) throw new Error('带 data-chg 的元素缺少 data-note（元素内容：' + text + '）');
+        return { node, kind, note, hint: kind === 'mod' ? '原来：' + node.getAttribute('data-was') : '' };
+      };
+      let found;
+      try {
+        found = [...document.querySelectorAll('[data-chg]')].map(read);
+      } catch (err) {
+        toShell({ markError: err.message });
+        return;
+      }
+
+      let k = 1 / (init.scale || 1);
+      let zoomStyle;
+      function applyScale(scale) {
+        k = 1 / scale;
+        if (!zoomStyle) {
+          zoomStyle = document.createElement('style');
+          document.head.append(zoomStyle);
+        }
+        zoomStyle.textContent = ':root:not(.marks-off) [data-chg] { outline-width: ' + 2 * k + 'px !important; }';
+        items.forEach((item) => {
+          if (!item.badge) return;
+          item.badge.style.transform = 'scale(' + k + ')';
+          item.badge.style.transformOrigin = '0 0';
+        });
+        place();
+      }
+      function viewOf(node) {
+        const view = { top: -Infinity, left: -Infinity, right: Infinity, bottom: Infinity };
+        let found = false;
+        for (let n = node.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+          const style = window.getComputedStyle(n);
+          const clipX = /auto|scroll|hidden|clip/.test(style.overflowX);
+          const clipY = /auto|scroll|hidden|clip/.test(style.overflowY);
+          if (!clipX && !clipY) continue;
+          found = true;
+          const r = n.getBoundingClientRect();
+          const left = r.left + n.clientLeft;
+          const top = r.top + n.clientTop;
+          if (clipX) {
+            view.left = Math.max(view.left, left);
+            view.right = Math.min(view.right, left + n.clientWidth);
+          }
+          if (clipY) {
+            view.top = Math.max(view.top, top);
+            view.bottom = Math.min(view.bottom, top + n.clientHeight);
+            if (!view.base) view.base = { top, scrollTop: n.scrollTop };
+          }
+        }
+        return found ? view : null;
+      }
+      function place() {
+        const o = layer.getBoundingClientRect();
+        const next = items.filter((item) => item.badge).map((item) => {
+          const r = item.node.getBoundingClientRect();
+          if (!item.size) item.badge.style.display = '';
+          if (item.badge.style.display !== 'none') {
+            const b = item.badge.getBoundingClientRect();
+            if (b.width) item.size = { w: b.width / k, h: b.height / k };
+          }
+          const w = item.size ? item.size.w * k : 0;
+          const h = item.size ? item.size.h * k : 0;
+          const view = viewOf(item.node);
+          const edge = Math.min(window.innerWidth, view ? view.right : Infinity);
+          const fromTop = view && view.base ? r.top - view.base.top + view.base.scrollTop : r.top + window.scrollY;
+          const left = r.left - 2 * k + w > edge ? r.right + 2 * k - w : r.left - 2 * k;
+          const top = fromTop < 24 * k ? r.bottom + 2 * k : r.top - h - 2 * k;
+          let display = '';
+          let clipPath = '';
+          if (view) {
+            const cut = { top: view.top - top, right: left + w - view.right, bottom: top + h - view.bottom, left: view.left - left };
+            const outside = r.bottom <= view.top || r.top >= view.bottom || r.right <= view.left || r.left >= view.right
+              || cut.top >= h || cut.bottom >= h || cut.left >= w || cut.right >= w;
+            if (outside) display = 'none';
+            else clipPath = 'inset(' + ['top', 'right', 'bottom', 'left'].map((side) => (Number.isFinite(cut[side]) ? cut[side] / k : -100000) + 'px').join(' ') + ')';
+          }
+          return { badge: item.badge, left: left - o.left, top: top - o.top, display, clipPath };
+        });
+        next.forEach(({ badge, left, top, display, clipPath }) => {
+          badge.style.left = left + 'px';
+          badge.style.top = top + 'px';
+          badge.style.display = display;
+          badge.style.clipPath = clipPath;
+        });
+      }
+      let placeQueued = false;
+      function schedulePlace() {
+        if (placeQueued) return;
+        placeQueued = true;
+        requestAnimationFrame(() => {
+          placeQueued = false;
+          place();
+        });
+      }
+      function setMarks(on) {
+        document.documentElement.classList.toggle('marks-off', !on);
+        if (on) place();
+      }
+      function showTip(item) {
+        item.tip.className = 'mk-tip mk-right mk-show';
+        item.tip.style.width = '';
+        const b = item.badge.getBoundingClientRect();
+        const w = item.tip.getBoundingClientRect().width;
+        const view = viewOf(item.node);
+        const edge = Math.min(window.innerWidth, view ? view.right : Infinity);
+        const side = b.right + 6 * k + w <= edge ? 'mk-right' : b.left - 6 * k - w >= Math.max(0, view ? view.left : 0) ? 'mk-left' : 'mk-below';
+        item.tip.className = 'mk-tip ' + side + ' mk-show';
+        item.tip.style.width = side === 'mk-below' ? (edge - b.left - 4) / k + 'px' : '';
+      }
+      function clearMask() {
+        clearTimeout(maskTimer);
+        if (mask) mask.remove();
+        mask = undefined;
+      }
+      function placeMask() {
+        if (!mask) return;
+        const r = maskTarget.getBoundingClientRect();
+        const body = window.getComputedStyle(document.body);
+        // 这些样式会让 body 成为 fixed 元素的包含块，遮罩要按 body 摆放而不是视口
+        const holdsFixed = [body.transform, body.perspective, body.filter, body.backdropFilter].some((v) => v && v !== 'none')
+          || /transform|perspective|filter/.test(body.willChange || '') || /paint|layout|strict|content/.test(body.contain || '');
+        const o = holdsFixed ? maskLayer.getBoundingClientRect() : { left: 0, top: 0 };
+        mask.style.left = (r.left - 4 - o.left) + 'px';
+        mask.style.top = (r.top - 4 - o.top) + 'px';
+        mask.style.width = (r.width + 8) + 'px';
+        mask.style.height = (r.height + 8) + 'px';
+      }
+      function locate(id) {
+        const item = items[id];
+        if (!item) return;
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        item.node.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'center' });
+        clearMask();
+        maskTarget = item.node;
+        mask = document.createElement('div');
+        mask.className = 'mk-mask';
+        placeMask();
+        maskLayer.appendChild(mask);
+        maskTimer = setTimeout(clearMask, reduced ? 1300 : 1500);
+      }
+
+      layer = document.createElement('div');
+      layer.className = 'mk-layer';
+      window.addEventListener('scroll', placeMask, true);
+      window.addEventListener('resize', placeMask);
+      window.addEventListener('scroll', schedulePlace, true);
+      window.addEventListener('resize', schedulePlace);
+      maskLayer = document.createElement('div');
+      maskLayer.className = 'mk-mask-layer';
+      document.body.append(layer, maskLayer);
+      found.forEach((info) => {
+        if (info.kind !== 'del') {
+          info.badge = document.createElement('span');
+          info.badge.className = 'mk-badge';
+          info.badge.setAttribute('tabindex', '0');
+          info.badge.setAttribute('aria-label', NAMES[info.kind] + '：' + info.note);
+          if (k !== 1) {
+            info.badge.style.transform = 'scale(' + k + ')';
+            info.badge.style.transformOrigin = '0 0';
+          }
+          info.badge.textContent = NAMES[info.kind];
+          if (info.kind === 'mod') {
+            info.tip = document.createElement('span');
+            info.tip.className = 'mk-tip';
+            info.tip.textContent = info.hint;
+            info.badge.append(info.tip);
+            ['mouseenter', 'focus'].forEach((type) => info.badge.addEventListener(type, () => showTip(info)));
+            ['mouseleave', 'blur'].forEach((type) => info.badge.addEventListener(type, () => { info.tip.className = 'mk-tip'; }));
+          }
+          layer.appendChild(info.badge);
+        }
+        items.push(info);
+      });
+      setMarks(init.on);
+      new ResizeObserver(schedulePlace).observe(document.body);
+      toShell({ changes: items.map(({ kind, note }, id) => ({ id, kind, note })) });
+    })();<\/script>`;
+
+    const { schemes, pages } = PROTOTYPE;
+    const hasChoice = schemes.length > 1;
+    const themes = PROTOTYPE.themes || [];
+    const hasThemes = themes.length > 1;
+    function checkThemes() {
+      const seen = new Set();
+      themes.forEach((theme, i) => {
+        ['id', 'label'].forEach((field) => {
+          if (!theme[field]) throw new Error(`主题第 ${i + 1} 项缺少 ${field}`);
+        });
+        if (seen.has(theme.id)) throw new Error(`主题 id 重复：${theme.id}`);
+        seen.add(theme.id);
+      });
+    }
+    checkThemes();
+    const incomplete = hasChoice && schemes.find((scheme) => !scheme.desc);
+    if (incomplete) throw new Error(`${incomplete.label} 缺少 desc`);
+    const el = (id) => document.getElementById(id);
+    const schemeName = (scheme) => `${scheme.label}：${scheme.desc}`;
+    const current = { scheme: schemes[0], page: pages[0], state: pages[0].states[0], theme: themes[0], marks: true, view: hasChoice ? 'side' : 'single', pos: { y: 0, ratio: 0 } };
+    const SIDE_GAP = 14;
+    let reports = {};
+    let sideCells = [];
+    let stageScale = 1;
+    let stageToken = '';
+    const stageHolder = { frame: el('stage'), ready: false, get scale() { return stageScale; } };
+    const tokenOf = (page, state, scheme) => `${page.id}:${state.id}:${scheme.id}`;
+    const frameWidth = () => Math.max(window.innerWidth || 0, 960) - 252;
+    const designWidth = (page) => (!page.terminal && Number.isInteger(page.width) && page.width > 0 ? page.width : undefined);
+    const fitScale = (width, avail) => Math.min(1, avail / width);
+    const scaleText = (scale) => (scale >= 1 ? '100%' : `缩到 ${Math.round(scale * 100)}%`);
+
+    function layoutStage() {
+      const stage = el('stage');
+      const width = designWidth(current.page);
+      const box = frameWidth();
+      const scale = width ? fitScale(width, box) : 1;
+      stage.className = width ? 'fitted' : '';
+      Object.assign(stage.style, width
+        ? { width: `${width}px`, height: `${100 / scale}%`, transform: `scale(${scale})`, marginLeft: `${(box - width * scale) / 2}px` }
+        : { width: '', height: '', transform: '', marginLeft: '' });
+      return scale;
+    }
+
+    function sideFit(page) {
+      const full = frameWidth();
+      const count = schemes.length;
+      const avail = (full - 2 * count - SIDE_GAP * (count - 1)) / count;
+      const width = designWidth(page) || full;
+      return { width, avail, scale: fitScale(width, avail) };
+    }
+
+    function layoutSideCells() {
+      const { width, avail, scale } = sideFit(current.page);
+      const changed = sideCells.some((cell) => cell.scale !== scale);
+      sideCells.forEach((cell) => {
+        Object.assign(cell.frame.style, { width: `${width}px`, height: `${100 / scale}%`, transform: `scale(${scale})`, left: `${(avail - width * scale) / 2}px` });
+        cell.cell.style.width = `${avail + 2}px`;
+        cell.scaleLabel.textContent = `${scaleText(scale)} `;
+        cell.scale = scale;
+      });
+      return changed;
+    }
+
+    function renderTitle(scale) {
+      const { page, state, view } = current;
+      const same = view === 'side' && !differsByScheme(state) ? ' · 各方案相同，只显示一份' : '';
+      const fit = scale < 1 ? ` · ${scaleText(scale)}` : '';
+      el('frameTitle').textContent = `${page.name} · ${state.name}${same}${fit}`;
+    }
+
+    function pickButtons(box, items, selected, nameOf, onPick) {
+      const focused = [...box.children].indexOf(document.activeElement);
+      box.replaceChildren(...items.map((item) => {
+        const button = document.createElement('button');
+        button.textContent = nameOf(item);
+        button.setAttribute('aria-pressed', String(item === selected));
+        button.addEventListener('click', () => onPick(item));
+        return button;
+      }));
+      if (focused >= 0) box.children[focused].focus();
+    }
+
+    function pickMenu(box, items, selected, nameOf, onPick, groupName) {
+      const menu = document.createElement('select');
+      menu.setAttribute('aria-label', groupName);
+      items.forEach((item) => {
+        const option = document.createElement('option');
+        option.textContent = nameOf(item);
+        menu.append(option);
+      });
+      if (!selected) {
+        const option = document.createElement('option');
+        option.textContent = '全部并排';
+        menu.append(option);
+      }
+      menu.selectedIndex = selected ? items.indexOf(selected) : items.length;
+      menu.addEventListener('change', () => onPick(items[menu.selectedIndex]));
+      const hadFocus = [...box.children].includes(document.activeElement);
+      box.replaceChildren(menu);
+      if (hadFocus) menu.focus();
+    }
+
+    function pickSwitch(box, items, selected, nameOf, onPick, groupName) {
+      (items.length >= 4 ? pickMenu : pickButtons)(box, items, selected, nameOf, onPick, groupName);
+    }
+
+    function differsByScheme(state) {
+      return typeof state.html === 'object' && schemes.some((scheme) => state.html[scheme.id] !== state.html[schemes[0].id]);
+    }
+
+    function stateHtml(page, state, scheme) {
+      const html = typeof state.html === 'object' ? state.html[scheme.id] : state.html;
+      if (html === undefined) throw new Error(`「${page.name} · ${state.name}」缺少${scheme.label} 的内容`);
+      return html;
+    }
+
+    const hasMarks = (page, html) => !page.isNew && /data-chg/i.test(html);
+
+    function collectChanges(page, html) {
+      const body = page.terminal ? `<pre>${html}</pre>` : html;
+      const nodes = [...new DOMParser().parseFromString(body, 'text/html').querySelectorAll('[data-chg]')];
+      return nodes
+        .filter((n) => KIND_NAME[n.getAttribute('data-chg')] && n.getAttribute('data-note') && (n.getAttribute('data-chg') !== 'mod' || n.getAttribute('data-was')))
+        .map((n, id) => ({ id, kind: n.getAttribute('data-chg'), note: n.getAttribute('data-note') }));
+    }
+
+    function frameDoc(page, html, theme, marks, scroll, scale, token) {
+      const has = hasMarks(page, html);
+      const zoomCss = has && scale !== 1 ? `:root:not(.marks-off) [data-chg] { outline-width: ${2 / scale}px !important; }` : '';
+      const css = page.terminal ? (page.terminalCss?.trim() || TERMINAL_COLOR_CSS) + TERMINAL_LAYOUT_CSS : PROTOTYPE.css?.trim() || DEFAULT_PAGE_CSS;
+      const body = page.terminal ? `<pre>${html}</pre>` : html;
+      return `<!doctype html><html${theme ? ` data-theme="${theme.id}"` : ''}><head><meta charset="utf-8"><style>${css}${has ? MARK_CSS + zoomCss : ''}</style></head><body>${body}<script>window.markInit=${JSON.stringify({ on: marks, has, scroll, scale, token })};<\/script>${MARK_BRIDGE}${FRAME_BRIDGE}</body></html>`;
+    }
+
+    function select(scheme, page, state, theme = current.theme) {
+      const carry = page !== current.page || state !== current.state ? 'none' : current.view === 'side' ? 'ratio' : 'y';
+      Object.assign(current, { scheme, page, state, theme });
+      render(carry);
+    }
+
+    function enterSingle(scheme) {
+      Object.assign(current, { view: 'single', scheme });
+      render('ratio');
+    }
+
+    function enterSide() {
+      current.view = 'side';
+      render('ratio');
+    }
+
+    const KIND_NAME = { add: '新增', mod: '修改', del: '删除' };
+
+    function node(tag, className, text) {
+      const item = document.createElement(tag);
+      item.className = className;
+      item.textContent = text;
+      return item;
+    }
+
+    function tellFrame(frame, message) {
+      frame.contentWindow.postMessage(message, '*');
+    }
+
+    const shownFrames = () => (sideCells.length ? sideCells.map((cell) => cell.frame) : [el('stage')]);
+
+    function locateChange(id, key) {
+      const holder = sideCells.find((cell) => cell.scheme.id === key) || stageHolder;
+      if (holder.ready) tellFrame(holder.frame, { locate: id });
+      else holder.pending = id;
+    }
+
+    function syncScroll(source, ratio) {
+      sideCells.forEach((cell) => {
+        if (cell.frame.contentWindow !== source) tellFrame(cell.frame, { scrollRatio: ratio });
+      });
+    }
+
+    function renderMarkToggle() {
+      const button = el('markToggle');
+      button.textContent = current.marks ? '■ 标出改动：开' : '□ 标出改动：关';
+      button.setAttribute('aria-pressed', String(current.marks));
+    }
+
+    function renderSideToggle() {
+      const bar = el('sideBar');
+      bar.hidden = !hasChoice;
+      if (!hasChoice) return;
+      const hadFocus = [...bar.children].includes(document.activeElement);
+      const on = current.view === 'side';
+      const button = node('button', '', on ? '■ 并排：开' : '□ 并排：关');
+      button.setAttribute('aria-pressed', String(on));
+      button.addEventListener('click', () => (on ? enterSingle(current.scheme) : enterSide()));
+      bar.replaceChildren(button, node('span', 'vsep', ''));
+      if (hadFocus) button.focus();
+    }
+
+    function renderSideBySide(page, state, theme, scroll) {
+      const { scale } = sideFit(page);
+      const htmls = schemes.map((scheme) => stateHtml(page, state, scheme));
+      const tokens = schemes.map((scheme) => tokenOf(page, state, scheme));
+      const docs = htmls.map((html, i) => frameDoc(page, html, theme, current.marks, scroll, scale, tokens[i]));
+      sideCells = schemes.map((scheme, i) => {
+        const frame = document.createElement('iframe');
+        frame.setAttribute('sandbox', 'allow-scripts');
+        frame.setAttribute('title', `被设计的页面：${scheme.label}`);
+        frame.srcdoc = docs[i];
+        const zoom = node('button', '', '放大');
+        zoom.addEventListener('click', () => enterSingle(scheme));
+        const scaleLabel = node('span', '', '');
+        const controls = node('span', '', '');
+        controls.append(scaleLabel, zoom);
+        const head = node('div', 'side-cell-head', '');
+        head.append(node('span', '', schemeName(scheme)), controls);
+        const view = node('div', 'side-view', '');
+        view.append(frame);
+        const cell = node('div', 'side-cell', '');
+        const list = node('div', 'chg-list', '');
+        cell.append(head, view, list);
+        reports[scheme.id] = hasMarks(page, htmls[i]) ? collectChanges(page, htmls[i]) : [];
+        return { scheme, frame, cell, list, scaleLabel, token: tokens[i], scale, ready: false };
+      });
+      el('sideGrid').replaceChildren(...sideCells.map((cell) => cell.cell));
+    }
+
+    function changeEntry(change, key) {
+      const button = node('button', 'chg-item', '');
+      const desc = node('span', 'chg-desc', change.note);
+      button.append(
+        node('span', 'chg-badge', KIND_NAME[change.kind]),
+        desc,
+      );
+      button.setAttribute('title', change.note);
+      button.disabled = !current.marks && change.kind === 'del';
+      button.addEventListener('click', () => locateChange(change.id, key));
+      return button;
+    }
+
+    function changeListNodes(key) {
+      const box = node('div', 'chg-items', '');
+      if (current.page.isNew) {
+        const entry = node('div', 'chg-item', '');
+        entry.append(node('span', 'chg-badge', '新增'), node('span', 'chg-desc', '整页新增'));
+        box.append(entry);
+        return [node('h3', '', '本次改动 1 处'), box];
+      }
+      const list = reports[key];
+      if (!list) return [];
+      if (!list.length) return [node('p', 'chg-hint', '这个状态没有改动')];
+      const title = node('h3', '', '');
+      title.append(node('span', '', `本次改动 ${list.length} 处`));
+      if (!current.marks && list.some((change) => change.kind === 'del')) title.append(node('span', 'chg-hint', '标记关着，占位条不显示'));
+      box.append(...list.map((change) => changeEntry(change, key)));
+      return [title, box];
+    }
+
+    function equalizeLists() {
+      const lists = sideCells.map((cell) => cell.list);
+      lists.forEach((list) => { list.style.height = ''; });
+      const area = el('sideGrid').clientHeight;
+      const cap = area ? area * 0.25 : Infinity;
+      const content = Math.max(0, ...lists.map((list) => list.scrollHeight || 0));
+      const height = `${Math.min(content, cap)}px`;
+      lists.forEach((list) => { list.style.height = height; });
+    }
+
+    function renderChangeList() {
+      if (window.errorShown) return;
+      if (sideCells.length) {
+        el('changeList').replaceChildren();
+        sideCells.forEach((cell) => cell.list.replaceChildren(...changeListNodes(cell.scheme.id)));
+        equalizeLists();
+      } else {
+        el('changeList').replaceChildren(...changeListNodes(current.scheme.id));
+      }
+    }
+
+    function render(carry = 'none') {
+      window.errorShown = false;
+      const { scheme, page, state, theme, view } = current;
+      const html = stateHtml(page, state, scheme);
+      const side = view === 'side' && differsByScheme(state);
+      if (carry === 'none') current.pos = { y: 0, ratio: 0 };
+      const scroll = carry !== 'none' && current.pos[carry] ? { [carry]: current.pos[carry] } : null;
+      stageToken = tokenOf(page, state, scheme);
+      stageScale = side ? 1 : layoutStage();
+      window.stageLaidOut = !side;
+      const doc = side ? '' : frameDoc(page, html, theme, current.marks, scroll, stageScale, stageToken);
+      el('schemeBar').hidden = !hasChoice;
+      el('schemeCurrent').hidden = !hasChoice;
+      el('schemeCurrent').textContent = view === 'side' ? `当前：${schemes.length} 个方案并排` : `当前：${schemeName(scheme)}`;
+      el('themeBar').hidden = !hasThemes;
+      pickSwitch(el('schemePick'), schemes, view === 'side' ? null : scheme, schemeName, (item) => {
+        if (!item) return;
+        if (current.view === 'side') enterSingle(item);
+        else select(item, page, state);
+      }, '方案');
+      pickSwitch(el('themePick'), themes, theme, (item) => item.label, (item) => select(scheme, page, state, item), '主题');
+      pickButtons(el('pagePick'), pages, page, (item) => item.name, (item) => select(scheme, item, item.states[0]));
+      [...el('pagePick').children].forEach((button, i) => {
+        if (pages[i].isNew) button.replaceChildren(node('span', '', pages[i].name), node('span', 'page-new', '新增'));
+      });
+      pickButtons(el('statePick'), page.states, state, (item) => item.name, (item) => select(scheme, page, item));
+      el('stateLabel').textContent = page.stateLabel || '状态';
+      renderMarkToggle();
+      renderSideToggle();
+      reports = {};
+      sideCells = [];
+      el('sideGrid').replaceChildren();
+      if (side) {
+        try {
+          renderSideBySide(page, state, theme, scroll);
+          layoutSideCells();
+        } catch (err) {
+          showPrototypeError(err.message);
+          return;
+        }
+      } else {
+        reports[scheme.id] = hasMarks(page, html) ? collectChanges(page, html) : [];
+      }
+      renderTitle(stageScale);
+      el('sideGrid').hidden = !side;
+      el('stage').hidden = side;
+      el('single').hidden = side;
+      // Chrome 在同一段同步代码里刚取消隐藏就设 srcdoc，新页面会按隐藏框处理而整框白屏；先读一次布局强制同步样式
+      el('stage').offsetWidth;
+      stageHolder.ready = false;
+      stageHolder.pending = undefined;
+      el('stage').srcdoc = doc;
+      renderChangeList();
+    }
+
+    function sender(source) {
+      if (window.errorShown) return undefined;
+      if (source === el('stage').contentWindow) return el('stage').hidden ? undefined : { key: current.scheme.id, token: stageToken, holder: stageHolder };
+      const cell = sideCells.find((item) => item.frame.contentWindow === source);
+      return cell && { key: cell.scheme.id, token: cell.token, holder: cell };
+    }
+
+    window.addEventListener('message', (e) => {
+      const from = sender(e.source);
+      const data = e.data;
+      if (!from) return;
+      if (typeof data?.go === 'string') {
+        const [pageId, stateId] = data.go.split(':');
+        const page = pages.find((item) => item.id === pageId);
+        const state = page?.states.find((item) => item.id === stateId);
+        if (state) select(current.scheme, page, state);
+      } else if (data?.token !== from.token) {
+        return;
+      } else if (Array.isArray(data?.changes)) {
+        const holder = from.holder;
+        if (!holder.ready) {
+          holder.ready = true;
+          tellFrame(holder.frame, { scale: holder.scale });
+          if (holder.pending !== undefined) {
+            tellFrame(holder.frame, { locate: holder.pending });
+            holder.pending = undefined;
+          }
+        }
+        if (JSON.stringify(reports[from.key]) !== JSON.stringify(data.changes)) {
+          reports[from.key] = data.changes;
+          renderChangeList();
+        }
+      } else if (typeof data?.scroll === 'number') {
+        if (data.restored) {
+          current.pos = { y: data.scroll, ratio: data.ratio ?? current.pos.ratio };
+        } else {
+          current.pos = { y: data.scroll, ratio: data.ratio ?? 0 };
+          syncScroll(e.source, data.ratio);
+        }
+      } else if (typeof data?.markError === 'string') {
+        throw new Error(data.markError);
+      }
+    });
+
+    window.addEventListener('error', () => { sideCells = []; });
+
+    window.addEventListener('resize', () => {
+      if (sideCells.length) {
+        if (layoutSideCells()) sideCells.forEach((cell) => tellFrame(cell.frame, { scale: cell.scale }));
+        equalizeLists();
+      } else if (window.stageLaidOut) {
+        const before = stageScale;
+        stageScale = layoutStage();
+        renderTitle(stageScale);
+        if (stageScale !== before) tellFrame(el('stage'), { scale: stageScale });
+      }
+    });
+
+    el('markToggle').addEventListener('click', () => {
+      current.marks = !current.marks;
+      renderMarkToggle();
+      renderChangeList();
+      shownFrames().forEach((frame) => tellFrame(frame, { marks: current.marks }));
+    });
+
+    document.title = `${PROTOTYPE.title} · 原型`;
+    el('sideTitle').textContent = PROTOTYPE.title;
+    el('sideVersion').textContent = `第 ${PROTOTYPE.version} 版 · 这一栏上线后不存在`;
+    render();
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "id": "go",
+  "description": "Go 代码和测试组织",
+  "rules": [
+    {
+      "file": "golang-constraints.md",
+      "tags": [
+        "go"
+      ],
+      "files": [
+        "**/*.go",
+        "**/go.mod",
+        "**/go.sum"
+      ],
+      "exclude": [
+        "**/vendor/**",
+        "**/node_modules/**",
+        "**/dist/**",
+        "**/*_gen.go",
+        "**/*.pb.go",
+        "**/generated/**",
+        "**/zz_generated.*"
+      ]
+    },
+    {
+      "file": "golang-testing.md",
+      "tags": [
+        "go",
+        "go-test"
+      ],
+      "files": [
+        "**/*.go"
+      ],
+      "exclude": [
+        "**/vendor/**",
+        "**/node_modules/**",
+        "**/dist/**",
+        "**/*_gen.go",
+        "**/*.pb.go",
+        "**/generated/**",
+        "**/zz_generated.*"
+      ]
+    }
+  ]
+}

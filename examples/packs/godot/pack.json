@@ -1,0 +1,41 @@
+{
+  "id": "godot",
+  "description": "示例 · Godot 场景生命周期和 GDScript",
+  "rules": [
+    {
+      "file": "engine.md",
+      "tags": [
+        "godot"
+      ],
+      "files": [
+        "**/project.godot",
+        "**/*.gd",
+        "**/*.tscn",
+        "**/*.tres"
+      ],
+      "within": {
+        "files": [
+          "**/*.cs"
+        ],
+        "marker": "project.godot"
+      },
+      "exclude": [
+        "**/.godot/**",
+        "**/addons/**"
+      ]
+    },
+    {
+      "file": "gdscript.md",
+      "tags": [
+        "gdscript"
+      ],
+      "files": [
+        "**/*.gd"
+      ],
+      "exclude": [
+        "**/.godot/**",
+        "**/addons/**"
+      ]
+    }
+  ]
+}

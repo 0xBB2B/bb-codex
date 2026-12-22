@@ -1,0 +1,66 @@
+{
+  "id": "backend",
+  "description": "接口、存储、身份、授权、监控、配置与服务运行",
+  "rules": [
+    {
+      "file": "api-design.md",
+      "tags": [
+        "rest"
+      ],
+      "files": [
+        "**/openapi.yaml",
+        "**/openapi.yml",
+        "**/openapi.json"
+      ],
+      "exclude": [
+        "**/vendor/**",
+        "**/node_modules/**",
+        "**/dist/**"
+      ]
+    },
+    {
+      "file": "database-constraints.md",
+      "tags": [
+        "database"
+      ],
+      "files": [
+        "**/*.sql"
+      ],
+      "exclude": [
+        "**/vendor/**",
+        "**/node_modules/**",
+        "**/dist/**"
+      ]
+    },
+    {
+      "file": "auth-constraints.md",
+      "tags": [
+        "auth"
+      ]
+    },
+    {
+      "file": "authz-constraints.md",
+      "tags": [
+        "authz"
+      ]
+    },
+    {
+      "file": "config-constraints.md",
+      "tags": [
+        "config"
+      ]
+    },
+    {
+      "file": "observability-constraints.md",
+      "tags": [
+        "observability"
+      ]
+    },
+    {
+      "file": "service-constraints.md",
+      "tags": [
+        "service"
+      ]
+    }
+  ]
+}

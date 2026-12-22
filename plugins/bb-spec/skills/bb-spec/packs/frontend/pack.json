@@ -1,0 +1,40 @@
+{
+  "id": "frontend",
+  "description": "前端请求、错误处理与状态管理",
+  "rules": [
+    {
+      "file": "frontend-constraints.md",
+      "tags": [
+        "frontend",
+        "vue",
+        "new-frontend"
+      ],
+      "files": [
+        "**/*.vue",
+        "**/*.tsx",
+        "**/*.jsx"
+      ],
+      "within": {
+        "files": [
+          "**/*.ts",
+          "**/*.tsx",
+          "**/*.js",
+          "**/package.json",
+          "**/vite.config.*",
+          "**/tailwind.config.*"
+        ],
+        "marker": "package.json",
+        "keys": [
+          "dependencies.vue",
+          "devDependencies.vue",
+          "peerDependencies.vue"
+        ]
+      },
+      "exclude": [
+        "**/vendor/**",
+        "**/node_modules/**",
+        "**/dist/**"
+      ]
+    }
+  ]
+}

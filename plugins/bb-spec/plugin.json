@@ -1,0 +1,36 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "bb-spec",
+  "version": "1.0.0",
+  "description": "按项目规范完成需求、计划、测试、实现、复核和文档同步。支持持续任务、断点恢复和自定义技术栈。",
+  "author": {
+    "name": "BB"
+  },
+  "license": "MIT",
+  "keywords": [
+    "codex",
+    "bb-spec",
+    "tdd",
+    "persistent"
+  ],
+  "extensions": {
+    "com.openai": {
+      "hooks": "./hooks/hooks.json",
+      "interface": {
+        "displayName": "BB-Spec",
+        "shortDescription": "按开发规范持续交付，保留可核对的验证记录",
+        "developerName": "BB",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "defaultPrompt": [
+          "按 BB-Spec 接入当前项目，保留已有项目约束。",
+          "按 BB-Spec 继续当前任务，先核对断点、实际改动和验证结果。",
+          "检查当前项目适用的开发规范，列出缺口，先不改文件。"
+        ]
+      }
+    }
+  }
+}

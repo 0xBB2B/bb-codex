@@ -1,0 +1,20 @@
+{
+  "id": "rust",
+  "description": "示例 · Rust 库与命令行工具",
+  "rules": [
+    {
+      "file": "rust.md",
+      "tags": [
+        "rust"
+      ],
+      "files": [
+        "**/*.rs",
+        "**/Cargo.toml"
+      ],
+      "exclude": [
+        "**/target/**",
+        "**/vendor/**"
+      ]
+    }
+  ]
+}
