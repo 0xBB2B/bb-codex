@@ -6,7 +6,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from bb_workspace import SKILL, relative, safe
+from bb_workspace import SKILL, Workspace, checkouts, git, relative, safe
 
 NAME = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 
@@ -114,17 +114,42 @@ def within(root, path, scope):
     return False
 
 
+def local_settings(ws):
+    """同一仓库原目录内的本地规则只读使用，已提交的不同分支规则不能串用。"""
+    if not ws.repo or ws.root != Path(ws.repo) or not (ws.root / ".git").is_file():
+        return None, set()
+    primary, _ = next(checkouts(ws.repo), (ws.root, None))
+    if primary == ws.root or not primary.is_dir():
+        return None, set()
+    source = Workspace(safe(primary))
+    if source.repo != str(primary):
+        return None, set()
+    paths = [(source.base / key).relative_to(primary).as_posix() for key in ("packs", "rules.json")]
+    tracked = git(primary, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--",
+                  *[":(literal)" + path for path in paths])
+    if tracked is None:
+        raise ValueError("无法核对原目录的本地规范，请检查 Git 基线")
+    return source.base, {primary / p for p in tracked.split("\0") if p}
+
+
 class Catalog:
     def __init__(self, ws):
         self.root = ws.root
         self.packs = {}
         self.rules = {}
         personal = Path(os.environ.get("BB_SPEC_HOME") or Path.home() / ".bb-spec")
-        for source, root in [("bundled", SKILL), ("personal", personal), ("project", ws.base)]:
+        local, tracked = local_settings(ws)
+        roots = [("bundled", SKILL), ("personal", personal), ("project", ws.base)]
+        if local:
+            roots.append(("project-local", local))
+        for source, root in roots:
             folder = safe(root / "packs")
             if not folder.exists():
                 continue
             for item in sorted(folder.iterdir()):
+                if source == "project-local" and (
+                        (ws.base / "packs" / item.name).exists() or any(item in p.parents for p in tracked)):
+                    continue
                 if item.name.startswith(".") or not safe(item).is_dir():
                     continue
                 try:
@@ -132,6 +157,8 @@ class Catalog:
                 except ValueError as error:
                     raise ValueError(f"规范包 {item}，{error}") from error
         settings = safe(ws.base / "rules.json")
+        if local and not settings.exists() and local / "rules.json" not in tracked:
+            settings = safe(local / "rules.json")
         config = read_json(settings) if settings.exists() else {}
         fields(config, {"disable"})
         disabled = set(strings(config, "disable", NAME + r"(?:/" + NAME + ")?")

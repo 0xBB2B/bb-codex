@@ -1,6 +1,6 @@
 # 迁移范围与实测记录
 
-适用于 `bb-spec@0xbb` 1.0.0。源规范来自 [0xBB2B/bb-spec 16.4.0](https://github.com/0xBB2B/bb-spec/tree/19a8ec7c98e1169c1010be6fdeaf4680880f6855)。入口和安装步骤见 [README](../README.md)。
+适用于 `bb-spec@0xbb` 1.1.0。源规范来自 [0xBB2B/bb-spec 16.4.0](https://github.com/0xBB2B/bb-spec/tree/19a8ec7c98e1169c1010be6fdeaf4680880f6855)。入口和安装步骤见 [README](../README.md)。
 
 ## 接手既有项目
 
@@ -14,10 +14,11 @@
 | 范围 | Codex 版行为 |
 |---|---|
 | 插件与规则 | 统一入口 `bb-spec:bb-spec` 提供 11 类任务。公共开发纪律独立于语言，技术规范拆成前端、Vue、后端和 Go 四包。项目可以逐包或逐条禁用，也能[自建规则包](../plugins/bb-spec/skills/bb-spec/references/setup.md) |
-| 执行与审批 | 沿用当前模型、工作树、审批和用户选定的交付范围。授权范围内自动接续，关键取舍保留确认。提交、推送、开 PR 和合并均须有相应授权 |
+| 执行与审批 | 写入前建立或核实独立 Git 工作树。普通分支也要检查实际路径。默认保留独立目录。提交、推送、开 PR 和合并均须有相应授权 |
+| 提问与记录 | 依据当前模式使用可用的 Codex 选项工具。用户答复和 Agent 判断分开写入 PRD，技术细节进 TECH.md。修复记录保留根因、触发条件和回归依据。按[追溯流程](../plugins/bb-spec/skills/bb-spec/references/context.md)查询历史，标明未合回工作树 |
 | 持续工作 | 以[任务进度](../plugins/bb-spec/skills/bb-spec/references/persistent.md)保存证据。完成记录默认隐藏，仍可追溯。绑定文件的内容变化会使未完任务的证据失效。长命令由会话跟进，不设置循环阻止退出的 Stop 钩子 |
 | 角色 | 默认在当前会话按测试、实现、复核分阶段完成。8 个[可选角色](../plugins/bb-spec/skills/bb-spec/references/delegation.md)按需使用。独立上下文仍可能共享文件和工具权限 |
-| 自动检查 | 审核信任后，进入项目时提示核对断点，常见 Git 提交前检查分支，应用补丁后提示核查依赖。复杂脚本、别名、外部终端和未传给钩子的操作仍要人工检查。信任管理见 [Codex 钩子说明](https://learn.chatgpt.com/docs/hooks) |
+| 自动检查 | 审核信任后，进入项目时提示核对断点。补丁和常见写命令检查目标路径，提交前检查分支，应用补丁后提示核查依赖。复杂脚本、别名、外部终端和未传给钩子的操作仍要人工检查。信任管理见 [Codex 钩子说明](https://learn.chatgpt.com/docs/hooks) |
 | 接口与网页 | `cases` 只做本地预检和依赖排序。实际验收按[专项验收](../plugins/bb-spec/skills/bb-spec/references/acceptance.md)使用获准的执行器和隔离环境。测试程序、服务凭据和浏览器由项目提供 |
 | Web 登录 | 原规范要求把令牌放进 `localStorage`。本版新项目默认使用服务端设置的 `HttpOnly`、`Secure` Cookie，核对 `SameSite` 并防止跨站请求伪造。已有项目先核对兼容性和风险，未经授权不迁移登录方式。依据见 [OWASP 会话管理](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) 与 [跨站请求伪造防护](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html) |
 
@@ -36,7 +37,22 @@ python3 -B -m unittest discover -s tests -v
 - [合并请求状态](../plugins/bb-spec/skills/bb-spec/references/git.md)使用 GitHub 和 GitLab 的本地 JSON 样例，覆盖合并、关闭、冲突、计算中、检查失败及信息不足。工具只解释查询结果，远端读取和账号选择由宿主按项目授权处理。
 - Node.js 对原型脚本做语法检查。未装 Node.js 时该项跳过。查看末尾的跳过计数后再判断覆盖范围。
 
-## GPT-6.3 Astra Persistent 实跑
+## 1.1.0 验证结果
+
+在 macOS 使用 Python 3.9.6 和 3.13.14 分别运行全部 81 项自动测试，均通过且无跳过。覆盖同仓和多仓工作树、分离 HEAD、原目录改动、扩展包、原生钩子输入、两类决策、故障复盘、历史反查、重装和网站静态检查。自动测试未启动浏览器。
+
+### GPT-6.3 Astra Persistent 实跑
+
+在临时 Codex 配置中安装本地市场的插件，每次在全新上下文中指定安装后的技能。未切换日用插件，也未自动信任钩子。
+
+| 场景 | 输入 | 复核结果 |
+|---|---|---|
+| 低库存提醒 | 从含有暂存和未暂存笔记的原目录发起修复。达到门槛时提醒，门槛或库存为零时关闭 | 建立独立工作树和分支，原笔记两层差异均保留。2 个失败断言复现，修复后 4 项测试及另 132 组输入通过。PRD 分列用户决定、Agent 判断和缺陷复盘，并关联 TECH |
+| 新会话查旧因 | 仅提供原项目和接手者的问题，不提供上一轮对话或修复路径 | 找到未合回的决定与依据，指出引入缺陷的提交和原测试遗漏。运行两个目录的实际代码，区分原目录和工作树的行为。没有为原提交推断缺失的理由 |
+
+另在原版 16.4.0 的浅克隆上只读查询“原型”，匹配 24 份相关文档，定位到提交 `502a882` 关联的需求。浅克隆只验证本地存在的提交范围。提问工具的可用性取决于当前客户端与模式。自动测试中钩子使用本地模拟输入，未验证日用客户端中的实际拦截。
+
+## 1.0.0 的 GPT-6.3 Astra Persistent 实跑
 
 使用安装缓存中的技能，在各自独立的临时项目和新上下文里执行。每次只提供目标、项目路径和技能入口。用实际测试、进度和文件差异核对结果。
 

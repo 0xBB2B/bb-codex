@@ -37,6 +37,21 @@ $bb-spec:bb-spec 接入当前项目，保留已有项目规则，列出可用规
 
 中途可以追加“再覆盖空列表，原有要求保留”。恢复时可说“继续订单导出，先核对断点和真实改动”。明确交付范围内的工作会接续推进。涉及未决的产品取舍、未获授权的外部操作或无法验证的必要条件时，先完成其他独立工作，再报告缺口。
 
+### 开发时发生什么
+
+1. 先查相关需求、旧决定、已知缺陷和当前代码。只问原因或审查时保持只读。
+2. Git 项目在写需求、测试或代码前创建独立工作树，默认位于 `~/.bb-spec/worktrees/<项目>/<主题>/`，分支为 `bb-spec/<主题>`。已有 Codex 工作树时核对后复用。任务完成默认留下分支和目录，明确要求后才合回。
+3. 遇到真正需要你决定的取舍，用当前可用的 [Codex 提问工具](plugins/bb-spec/skills/bb-spec/references/questions.md)列出选项和影响。工具不可用时用文字选项。预选、等待和超时都不代表同意。
+4. 用户决定、Agent 自主判断及其理由分栏保存在同一份需求文档 `OVERVIEW.md`。技术明细在同目录的 `TECH.md`。修复任务还记录触发条件、根因、修法、回归依据和原始出处。进度表用于续作。
+
+### 下次直接问原因
+
+在原项目新开会话可以直接说“上次为什么按这个顺序导出，谁定的？”或“上次漏单是怎么造成的，当前分支修了没有？先查，不改代码。”想明确指定时在请求前加 `$bb-spec:bb-spec`。
+
+插件会按功能、文件或代码行[查原文与提交记录](plugins/bb-spec/skills/bb-spec/references/context.md)，把其他工作树里的记录单独标出。旧版项目已有的 `features:`、`Requirement:`、PRD、TECH 和修复提交正文都可以作为依据。找不到的原因会说明缺口。
+
+### 常用任务
+
 | 需要做什么 | 可以直接这样说 | 入口参数 |
 |---|---|---|
 | 只整理需求或计划 | 导入这份需求，列出冲突，先不要改代码 | `prd`、`plan` |
@@ -88,7 +103,8 @@ python3 -B -m unittest discover -s tests -v
 ## 记录、升级和限制
 
 - 旧版 `.bb-spec.yaml` 的 `base_dir` 可沿用工作区内相对路径，含 `./`。需求在 `<base_dir>/docs/prd`，计划和 `PROGRESS.md` 在 `<base_dir>/docs/plan`，专项用例在 `<base_dir>/docs/test`。旧版表格可识别、人工接续，脚本不重写旧格式。
-- 新记录按步骤保留证据。`green --file` 可绑定已测文件，内容改变后会提示重新验证。`finish` 检查先后顺序、必要字段和绑定文件，实际测试仍由 Codex 执行。钩子只覆盖 Codex 传递的事件，不能替代版本库权限或持续集成检查。
+- 新记录按步骤保留证据。`green --file` 可绑定已测文件，内容改变后会提示重新验证。`finish` 还会检查双方决策、技术记录的链接和修复任务的根因。记录是否真实、是否漏记仍需对照原始证据核实。
+- 新工作树基于已提交的代码，保留原目录的用户改动。单仓项目尚未提交的独立规范包和本地禁用列表可只读使用。Git 仓库需要有首次提交和可写的独立目录。钩子只检查 Codex 实际传递的事件，包括可识别的补丁和部分写文件命令。
 - 从 GitHub 安装时，先执行 `codex plugin marketplace upgrade 0xbb` 刷新市场。从本地安装时，先更新源码目录。再执行 `codex plugin add bb-spec@0xbb` 并新开会话，改过的钩子需重新审核。
 - 卸载用 `codex plugin remove bb-spec@0xbb`。个人与项目规范、既有文档和项目指引保留。
 - [迁移边界与测试](docs/verification.md) · [断点与持续执行](plugins/bb-spec/skills/bb-spec/references/persistent.md) · [项目接入与扩展](plugins/bb-spec/skills/bb-spec/references/setup.md)

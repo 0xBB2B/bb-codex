@@ -2,14 +2,12 @@
 import hashlib
 import html
 import json
-import os
 import re
-import tempfile
-from contextlib import contextmanager
 from datetime import datetime, timezone
-from pathlib import Path
 
+from bb_records import clean, locked, name, save
 from bb_workspace import inside, safe
+import bb_decisions as decisions
 
 HEADER = """# BB-Spec 任务进度
 <!-- bb-spec:progress:1 -->
@@ -22,55 +20,10 @@ PHASES = {"red": {"pending"}, "baseline": {"pending"},
 EVENTS = (*PHASES, "add", "note", "fail", "blocked", "resume", "reopen")
 
 
-def name(value):
-    if not re.fullmatch(r"[^\W_][\w.-]{0,99}", value) or value.endswith("."):
-        raise ValueError(f"无效的主题或步骤名 {value!r}，请用文字、数字、点、短横线或下划线")
-    return value
-
-
-def clean(value):
-    line = " ".join(value.splitlines()).strip()
-    if not line or "\0" in line:
-        raise ValueError("请填写目标、实际证据或原因")
-    return line
-
-
 def row(step, event, text):
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     body = html.escape(clean(text), quote=False).replace("|", "&#124;")
     return f"| {now} | {step} | {event} | {body} |\n"
-
-
-@contextmanager
-def locked(directory):
-    # 目录锁由操作系统在进程退出时释放，替换进度文件不会换掉锁。
-    if os.name == "nt":
-        import msvcrt
-        with safe(directory / ".bb-spec.lock").open("a+b") as lock:
-            lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
-            yield
-    else:
-        import fcntl
-        fd = os.open(directory, os.O_RDONLY)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
-            yield
-        finally:
-            os.close(fd)
-
-
-def save(path, data):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8") as f:
-        temp = Path(f.name)
-        try:
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
-            f.close()
-            os.replace(temp, path)
-        finally:
-            temp.unlink(missing_ok=True)
 
 
 def advance(steps, key, event, detail):
@@ -115,7 +68,7 @@ def advance(steps, key, event, detail):
 def replay(text, branch):
     if not text.startswith(HEADER) or not text.endswith("\n"):
         raise ValueError("进度文件格式不完整或属于旧版，请核对原文，保留旧记录")
-    steps, goal, start_branch, done = {}, None, None, False
+    steps, goal, start_branch, done, fix = {}, None, None, False, False
     for number, line in enumerate(text[len(HEADER):].splitlines(), 1):
         parts = line.split("|")
         if len(parts) != 6 or parts[0] or parts[-1]:
@@ -128,6 +81,8 @@ def replay(text, branch):
             goal = detail
         elif number == 2 and event == "branch" and key == "-":
             start_branch = detail
+        elif number in (2, 3) and event == "kind" and key == "-" and detail == "fix" and not steps:
+            fix = True
         elif event == "finish" and key == "-":
             if not steps or any(s["phase"] != "review" or s["blocked"] for s in steps.values()):
                 raise ValueError("仍有未复核或受阻的步骤，不能结束")
@@ -143,7 +98,8 @@ def replay(text, branch):
     state = "done" if done else ("blocked" if todo and not ready else "active")
     if start_branch is not None and start_branch != branch and not done:
         state, next_step = "other-branch", None
-    return {"goal": goal, "state": state, "branch": start_branch, "next": next_step, "steps": steps}
+    return {"goal": goal, "state": state, "branch": start_branch, "next": next_step, "steps": steps,
+            "fix": fix}
 
 
 def fingerprint(path):
@@ -180,6 +136,7 @@ def summary(ws, path, text):
     if text.startswith(HEADER):
         data.update(replay(text, ws.branch))
         check_files(ws, data)
+        data["decisions"] = decisions.inspect(ws, data["topic"], data["fix"])
     elif "<!-- bb-spec:progress:" in text:
         raise ValueError(f"未知或损坏的进度格式 {path}")
     else:
@@ -208,12 +165,20 @@ def tasks(ws, topic, include_done):
     return result
 
 
+def validate_start(args):
+    clean(args.goal)
+    if len(set(map(name, args.step))) != len(args.step):
+        raise ValueError("步骤名称重复，请保持同一任务内的名称唯一")
+
+
 def update(ws, args):
     path = location(ws, args.topic)
     if args.command == "start":
         data = HEADER + row("-", "goal", args.goal)
         if ws.branch:
             data += row("-", "branch", ws.branch)
+        if args.fix:
+            data += row("-", "kind", "fix")
         for key in args.step:
             data += row(name(key), "add", key)
         result = summary(ws, path, data)
@@ -224,17 +189,27 @@ def update(ws, args):
             save(path, data)
         return result
 
+    recording = args.command in ("decide", "diagnose")
+    if recording and not path.exists():
+        return decisions.record(ws, args)
     with locked(path.parent):
         before = path.read_text(encoding="utf-8")
         state = replay(before, ws.branch)
         if state["branch"] and state["branch"] != ws.branch:
             raise ValueError(f"任务属于分支 {state['branch']}，请核对工作树")
+        if recording:
+            if state["state"] == "done":
+                raise ValueError("任务已结束，请核对是否需要 reopen 或新建需求")
+            return decisions.record(ws, args, state["goal"], state["fix"])
         if args.command == "finish" or args.event == "review":
             check_files(ws, state)
             for key, step in state["steps"].items():
                 if step.get("changed") and (args.command == "finish" or key == args.step):
                     raise ValueError(f"{key} 的验证文件已变化，请 reopen 后复验 {step['changed']}")
         if args.command == "finish":
+            missing = decisions.inspect(ws, args.topic, state["fix"])["missing"]
+            if missing:
+                raise ValueError(f"PRD 缺少 {', '.join(missing)}，请核对 decide、TECH.md 和缺陷 diagnose 记录")
             detail = f"回归 {clean(args.tests)} / 验收 {clean(args.acceptance)} / 文档 {clean(args.docs)}"
             new = row("-", "finish", detail)
         else:

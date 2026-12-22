@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 
-from bb_progress import save
+from bb_records import save
 from bb_rules import read_json
 from bb_workspace import git, safe
 
@@ -107,9 +107,16 @@ def names(output):
     return set(output.rstrip("\0").split("\0")) if output else set()
 
 
+def requirements(messages):
+    return {v.strip() for line in re.findall(r"(?m)^Requirement:[ \t]*(.*)$", messages)
+            if not re.match(r"none\s*[(（]", line)
+            for v in re.split(r"[,，]", line) if v.strip() not in ("", "none")}
+
+
 def trace(ws, base, docs_base):
     code_ref, code_head = revisions(ws.repo, base)
-    docs_repo = git(ws.docs, "rev-parse", "--show-toplevel") if ws.docs.is_dir() else None
+    directory = next(p for p in (ws.docs, *ws.docs.parents) if p.is_dir())
+    docs_repo = git(directory, "rev-parse", "--show-toplevel")
     if not docs_repo:
         raise ValueError("未找到文档仓库，无法判定需求是否已合并")
     ref, head = revisions(docs_repo, docs_base or base)
@@ -127,9 +134,7 @@ def trace(ws, base, docs_base):
     files = {p.parent.name for p in folder.glob("*/OVERVIEW.md")
              if safe(p.parent) and safe(p).is_file()}
     messages = required(ws.repo, "log", "--format=%B", f"{code_ref}..{code_head}")
-    tags = {v.strip() for line in re.findall(r"(?m)^Requirement:[ \t]*(.*)$", messages)
-            if not re.match(r"none\s*[(（]", line)
-            for v in re.split(r"[,，]", line) if v.strip() not in ("", "none")}
+    tags = requirements(messages)
     pathspec = ":(literal)" + prefix.rstrip("/")
     changed = names(required(docs_repo, "diff", "--no-renames", "--name-only", "-z",
                              f"{ref}...{head}", "--", pathspec))

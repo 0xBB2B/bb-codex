@@ -106,6 +106,7 @@ class InstalledTest(ProjectTest):
         self.env["PLUGIN_ROOT"] = str(self.installed)
         commands = json.loads((self.installed / "hooks/hooks.json").read_text())["hooks"]
         for event, tool, line in [("SessionStart", "", ""), ("PreToolUse", "Bash", "git commit"),
+                                  ("PreToolUse", "apply_patch", "*** Add File: src/app.py"),
                                   ("PostToolUse", "apply_patch", "*** Add File: go.mod")]:
             payload = {"hook_event_name": event, "source": "resume", "cwd": str(self.project),
                        "tool_name": tool, "tool_input": {"command": line}}
@@ -117,6 +118,35 @@ class InstalledTest(ProjectTest):
                 self.assertEqual(body["permissionDecision"], "deny")
             else:
                 self.assertTrue(body["additionalContext"])
+
+    def test_installed_workflow_keeps_local_decisions_searchable_after_reinstall(self):
+        self.git("init", "-q", "-b", "main")
+        self.installed_bb("init")
+        self.file("src/calc.py", "limit = 2\n")
+        self.git("add", "AGENTS.md", ".bb-spec.yaml", "src/calc.py")
+        self.git("commit", "-qm", "initial")
+        topic = "2026-12-22.install-check"
+        response = self.installed_bb("start", topic, "--goal", "导出", "--step", "one", "--fix")
+        tree = Path(response["root"])
+        self.assertNotEqual(tree, self.project)
+        self.assertIn(self.root, tree.parents)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertEqual(self.git("branch", "--show-current", cwd=tree), "bb-spec/" + topic)
+        def command(*args):
+            return self.installed_bb("--root", tree, *args)
+        command("decide", topic, "user", "跨页导出", "--why", "核对整月账单", "--source", "用户选项")
+        command("decide", topic, "agent", "复用现有接口", "--why", "有分页", "--source", "本地测试")
+        command("diagnose", topic, "--file", "src/calc.py", "--symptom", "丢单",
+                "--cause", "预览上限误用于导出", "--fix", "遍历至末页", "--origin", "初始提交",
+                "--proof", "测试记录包含末页")
+        self.plugin("add", PLUGIN_ID)
+        task = self.installed_bb("status", topic)["tasks"][0]
+        self.assertEqual(task["decisions"]["missing"], [])
+        result = self.installed_bb("recall", "--file", "src/calc.py")["documents"][0]
+        self.assertEqual(result["scope"], "other_worktree")
+        self.assertIn("核对整月账单", json.dumps(result, ensure_ascii=False))
+        self.assertIn("预览上限", json.dumps(result, ensure_ascii=False))
+        self.assertEqual(self.git("status", "--porcelain"), "")
 
     def test_optional_roles_in_isolated_configuration(self):
         roles = sorted((self.entry / "assets/roles").glob("*.toml"))

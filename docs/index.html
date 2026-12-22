@@ -67,7 +67,7 @@
   <main id="main">
     <section class="hero wrap" aria-labelledby="product">
       <div class="intro">
-        <div class="package"><span class="signal"></span>bb-spec@0xbb <span class="version">v1.0.0</span></div>
+        <div class="package"><span class="signal"></span>bb-spec@0xbb <span class="version">v1.1.0</span></div>
         <h1 id="product">BB-Spec</h1>
         <p class="lead">让 Codex 按你的规范开发。</p>
         <p class="summary">根据项目文件选用开发规范，先写测试，再做实现。<br class="wide">每一步都留下验证记录，换个会话也能继续。</p>
@@ -245,11 +245,11 @@ codex plugin add bb-spec@0xbb</code></pre>
         </details>
         <details>
           <summary>换了会话，怎么继续上次的工作？<svg class="icon" aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p>在原项目和工作分支中说“继续上次的运费修复，先核对断点和文件变化”。把运费修复换成你的任务名。进度保存在项目内，Persistent 模式由 Codex 客户端控制。</p>
+          <p>在原项目中说“继续上次的运费修复，先核对断点和文件变化”。Codex 会查找对应的独立工作树。也可以问“当时运费为什么这么算”，从需求、决定理由和修复记录找依据。</p>
         </details>
         <details>
           <summary>接入会改已有文件或自动提交吗？<svg class="icon" aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p>接入时按需创建 <code>.bb-spec.yaml</code> 和缓存忽略文件，向 <code>AGENTS.md</code> 追加一段项目指引，保留已有内容。提交、推送和发布都需要对应授权。</p>
+          <p>接入时按需创建 <code>.bb-spec.yaml</code> 和缓存忽略文件，向 <code>AGENTS.md</code> 追加项目指引，保留已有内容。Git 开发默认保留独立工作树，提交、合回、推送和发布都需要对应授权。</p>
         </details>
         <details>
           <summary>怎么更新或卸载插件？<svg class="icon" aria-hidden="true"><use href="#plus"/></svg></summary>

@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 from support import BB, ProjectTest
 
@@ -24,11 +25,16 @@ class ProgressTest(ProjectTest):
                        "--docs", "README 与实际一致", "--acceptance", "文件内容与筛选条件逐项一致",
                        **kwargs)
 
+    def record_decisions(self):
+        self.bb("decide", TOPIC, "user", "导出只读表格", "--why", "避免误改", "--source", "明确要求")
+        self.bb("decide", TOPIC, "agent", "复用现有筛选", "--why", "保持顺序一致", "--source", "查询测试")
+
     def status(self):
         return self.bb("status", TOPIC)["tasks"][0]
 
     def test_interrupt_steer_resume_and_finish(self):
         self.start("01-api", "02-ui")
+        self.record_decisions()
         self.mark("red", "test_empty 预期为空列表，实际为 null")
         self.mark("note", "补充验收，缺省排序按日期")
         self.mark("add", "用户新增导出说明", "03-doc")
@@ -107,6 +113,7 @@ class ProgressTest(ProjectTest):
 
     def test_final_acceptance_blocked_after_step_review(self):
         self.start("01-api")
+        self.record_decisions()
         self.mark("red")
         self.mark("green")
         self.mark("review")
@@ -123,8 +130,10 @@ class ProgressTest(ProjectTest):
 
     def test_other_branch_cannot_accidentally_advance_topic(self):
         self.git("init", "-q", "-b", "feat/a")
-        self.start("01-api")
-        self.git("symbolic-ref", "HEAD", "refs/heads/feat/b")
+        self.bb("start", TOPIC, "--goal", "尚无首次提交", "--step", "one", code=2)
+        self.git("commit", "--allow-empty", "-qm", "initial")
+        self.project = Path(self.start("01-api")["root"])
+        self.git("switch", "-qc", "feat/b")
         self.assertEqual(self.status()["state"], "other-branch")
         self.mark("red", code=2)
         self.finish(code=2)
@@ -158,6 +167,7 @@ class ProgressTest(ProjectTest):
         path = self.file("src/带  空格.go", "original\n")
         check = self.file("test.go", "test\n")
         self.start("01-api")
+        self.record_decisions()
         self.mark("red")
         self.bb("mark", TOPIC, "01-api", "green", "单测通过",
                 "--file", "src/带  空格.go", "--file", "test.go")

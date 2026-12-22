@@ -9,8 +9,9 @@ GUIDE = """<!-- bb-spec:start -->
 ## BB-Spec 开发规范
 
 - 开发、修复和审查使用 $bb-spec:bb-spec。按目标文件、已注册的规范标签选择约束。缺少技能时先读本项目的规范和任务记录，说明限制。
-- 读代码确认现状并给出文件与行号。按需求的 features 和提交末尾的 Requirement 标记追溯原因，已合并的需求记录保持原样。
-- 先写能重现问题的测试，再实现、回归、复核并同步相关文档。长任务先核对 PROGRESS.md 和实际改动，记录验证证据和阻塞。
+- 先用技能的 status 和 recall 核对工作树、相关 PRD、提交原因和代码行。只读问题保持只读。Git 项目写文档、测试或代码前运行 worktree，后续操作使用核实过的独立目录。
+- 关键疑问用 Codex 提问工具给选项。用 decide 把用户和 Agent 决策、理由、来源分开写入本次 PRD，技术细节写入 TECH.md。已合并需求保持原样。
+- 先写能复现的测试，再实现、回归、复核并同步文档。恢复时核对进度和实际改动，修复用 diagnose 留下根因与回归证据。默认保留工作树并报告路径，明确要求后才合回。
 - 提交须在获准的工作分支上进行，末尾独立一行写 Requirement: 需求目录名。无关联时写 Requirement: none 并说明原因。未经授权不得推送或发布。
 <!-- bb-spec:end -->
 """
@@ -25,6 +26,17 @@ def git(directory, *args):
     except subprocess.TimeoutExpired as error:
         raise ValueError("Git 状态查询超时，请检查工作区") from error
     return result.stdout.rstrip("\n") if result.returncode == 0 else None
+
+
+def checkouts(repo):
+    if repo:
+        data = git(repo, "worktree", "list", "--porcelain", "-z")
+        if data is None:
+            raise ValueError("无法读取 Git 工作树列表，请核实 Git 和仓库权限")
+        for record in data.strip("\0").split("\0\0"):
+            fields = dict(item.partition(" ")[::2] for item in record.split("\0"))
+            if "worktree" in fields and "bare" not in fields:
+                yield Path(fields["worktree"]), fields.get("branch", "").removeprefix("refs/heads/")
 
 
 def relative(value):

@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "bb-spec",
-  "version": "1.0.0",
-  "description": "按项目规范完成需求、计划、测试、实现、复核和文档同步。支持持续任务、断点恢复和自定义技术栈。",
+  "version": "1.1.0",
+  "description": "按项目规范在独立工作树中开发，用选项确认关键取舍，在需求中追溯决策和缺陷原因。支持持续任务、断点恢复和自定义技术栈。",
   "author": {
     "name": "BB"
   },

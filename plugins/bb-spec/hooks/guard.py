@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/bb-spec/scripts"))
 from bb_workspace import git
+from bb_worktree import kind
 
 DEPS = re.compile(
     r"(?:^|/)(?:package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|"
@@ -32,7 +33,7 @@ def enabled(path):
 
 
 def commands(line):
-    lex = shlex.shlex(line, posix=True, punctuation_chars=";&|()\n")
+    lex = shlex.shlex(line, posix=True, punctuation_chars=";&|()\n>")
     lex.whitespace = " \t\r"
     lex.whitespace_split = True
     words = []
@@ -45,6 +46,49 @@ def commands(line):
             words.append(token)
     if words:
         yield words
+
+
+def patch_targets(line, cwd):
+    for path in re.findall(r"(?m)^\s*\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$", line):
+        yield cwd / path.strip()
+
+
+def write_targets(line, cwd, depth=0):
+    """仅识别目标明确的写命令。既不运行 shell，也不展开脚本和变量。"""
+    for words in commands(line):
+        program = Path(words[0]).name
+        args = words[1:]
+        if program == "cd" and args:
+            cwd = (cwd / args[-1]).resolve()
+        elif program == "apply_patch":
+            yield from patch_targets(line, cwd)
+            return
+        elif program in ("sh", "bash", "zsh") and depth < 2 and len(args) >= 2:
+            if args[0].startswith("-") and "c" in args[0]:
+                yield from write_targets(args[1], cwd, depth + 1)
+        for op, path in zip(words, args):
+            if op in (">", ">>") and not path.startswith(("$", "&")):
+                yield cwd / path
+        if program in ("tee", "touch", "mkdir", "rm", "mv"):
+            for path in args:
+                if not path.startswith(("-", "$", ">")):
+                    yield cwd / path
+        elif args and (program == "cp" or (program == "sed" and any(a.startswith("-i") for a in args))):
+            yield cwd / args[-1]
+
+
+def touches_primary(paths):
+    checked = set()
+    for raw in paths:
+        path = raw.resolve()
+        folder = next(p for p in (path, *path.parents) if p.is_dir())
+        if folder in checked or not enabled(folder):
+            continue
+        checked.add(folder)
+        repo = git(folder, "rev-parse", "--show-toplevel")
+        if repo and kind(repo) == "primary":
+            return True
+    return False
 
 
 def git_commands(line, cwd, depth=0):
@@ -123,13 +167,19 @@ def main(payload):
     cwd = Path(payload.get("cwd") or ".").resolve()
     tool = payload.get("tool_name")
     inputs = payload.get("tool_input")
-    line = inputs.get("command", "") if isinstance(inputs, dict) else ""
+    line = inputs.get("command", inputs.get("patch", "")) if isinstance(inputs, dict) else inputs
     if event == "SessionStart" and enabled(cwd):
-        output(event, "本项目使用 BB-Spec。开发或续作时读 $bb-spec:bb-spec 并运行其 status，核对分支、目标、断点和当前改动。"
-                      "用户仅提问时保持只读，完成前检查未验证项与后台任务。")
-    elif event == "PreToolUse" and tool == "Bash" and isinstance(line, str):
-        guard_git(event, line, cwd)
-    elif event == "PostToolUse" and tool == "apply_patch" and enabled(cwd):
+        output(event, "本项目使用 $bb-spec:bb-spec。只读提问保持只读。先用 status 和 recall 核对工作树、历史决定和根因。"
+                      "在写代码、PRD、计划或测试前用 worktree 确认独立目录，后续操作指定返回的 root。"
+                      "有待定取舍用 Codex 提问工具。及时用 decide 区分用户与 Agent 决策，修复用 diagnose，核对证据后 finish。")
+    elif event == "PreToolUse" and tool in ("Bash", "apply_patch") and isinstance(line, str):
+        targets = patch_targets(line, cwd) if tool == "apply_patch" else write_targets(line, cwd)
+        if touches_primary(targets):
+            output(event, "目标在 BB-Spec 项目的原目录。先运行技能的 worktree 主题命令，"
+                          "核对独立工作树和分支，再用返回的 root 指定工作目录和补丁路径。", True)
+        elif tool == "Bash":
+            guard_git(event, line, cwd)
+    elif event == "PostToolUse" and tool == "apply_patch" and enabled(cwd) and isinstance(line, str):
         result = payload.get("tool_response")
         if isinstance(result, dict) and result.get("success") is False:
             return
