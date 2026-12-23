@@ -3,7 +3,7 @@ import re
 import sys
 from pathlib import Path
 
-from support import PLUGIN, ProjectTest
+from support import BB, PLUGIN, ProjectTest
 
 GUARD = PLUGIN / "hooks/guard.py"
 
@@ -55,7 +55,91 @@ class HooksTest(ProjectTest):
         action = self.hook("PreToolUse", "git commit -m ok")
         self.assertNotIn("permissionDecision", action)
         self.assertIn("Requirement", action["additionalContext"])
-        self.assertIn("授权", self.hook("PreToolUse", "git push")["additionalContext"])
+        self.assertIn("授权", self.hook("PreToolUse", "git push origin HEAD:fix/a")["additionalContext"])
+
+    def test_delivery_only_updates_explicit_feature_refs(self):
+        self.file(".bb-spec.yaml")
+        self.git("add", ".")
+        self.git("commit", "-qm", "baseline")
+        self.git("update-ref", "refs/remotes/upstream/trunk", "HEAD")
+        self.git("symbolic-ref", "refs/remotes/upstream/HEAD", "refs/remotes/upstream/trunk")
+        linked = Path(self.bb("worktree", "topic")["root"])
+        for command in [
+            "git push", "git push origin", "git push -u origin main", "git push origin HEAD:master",
+            "git push origin refs/heads/feat:refs/heads/main", "git push origin +HEAD:trunk",
+            "git push upstream --force-with-lease=trunk:abc HEAD:refs/heads/trunk",
+            "git push origin --delete main", "git push origin :main", "git push origin :",
+            "git push --all origin", "git push origin --mirror", "git push origin 'refs/heads/*:refs/heads/*'",
+            "git -c user.name=Test push --atomic origin fix/a HEAD:main",
+            "git push --repo=origin main", "git push origin HEAD:$BRANCH",
+            "bash -lc 'git push origin main'", "git switch main && git merge --ff-only topic",
+            f'git -C "{self.project}" merge --ff-only bb-spec/topic',
+            f'cd "{self.project}" && git merge topic && git push origin main',
+        ]:
+            with self.subTest(command=command):
+                result = self.hook("PreToolUse", command, cwd=linked)
+                self.assertEqual(result.get("permissionDecision"), "deny")
+                self.assertIn("PR", result["permissionDecisionReason"])
+        for command in ["git push origin HEAD:refs/heads/bb-spec/topic",
+                        "git push --set-upstream origin bb-spec/topic", "git push origin HEAD",
+                        "git push origin refs/tags/v1.2", "git push --dry-run origin main",
+                        "git merge origin/main", "git rebase upstream/trunk", "git push --help"]:
+            with self.subTest(command=command):
+                self.assertNotIn("permissionDecision", self.hook("PreToolUse", command, cwd=linked))
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_main_can_only_fast_forward_from_corresponding_remote_branch(self):
+        self.file(".bb-spec.yaml")
+        self.git("remote", "add", "origin", "https://example.org/owner/repo")
+        for command in ["git merge --ff-only feature", "git merge --squash topic", "git rebase topic",
+                        "git pull origin feature", "git pull --ff-only origin feature", "git pull",
+                        "git pull --ff-only . main", "git pull --ff-only origin main feature",
+                        "git pull --rebase --ff-only origin main", "git push origin HEAD",
+                        "git merge --ff-only origin/main", "git merge -n topic"]:
+            with self.subTest(command=command):
+                self.assertEqual(self.hook("PreToolUse", command).get("permissionDecision"), "deny")
+        for command in ["git fetch origin main", "git pull --ff-only origin main",
+                        "git rebase --abort", "git merge --abort", "git merge-base main topic",
+                        "git push -n origin main", "git push origin refs/tags/v1.1.0"]:
+            with self.subTest(command=command):
+                self.assertNotIn("permissionDecision", self.hook("PreToolUse", command))
+
+    def test_remote_bypasses_are_not_merge_authorization(self):
+        self.assertFalse(self.hook("PreToolUse", "gh pr merge 1 --admin"))
+        self.file(".bb-spec.yaml")
+        for command in ["gh pr merge 1 --admin", "gh pr merge --auto 1", "gh pr merge 12 --squash",
+                        "gh -R owner/repo pr merge 1", "glab --repo=owner/repo mr merge 2",
+                        "glab mr merge 2 --when-pipeline-succeeds", "glab mr merge 2 --sha short",
+                        "gh pr merge 1 --squash --match-head-commit " + "b" * 40,
+                        "glab mr merge 2 --sha=" + "a" * 40 + " --squash --auto-merge=false"]:
+            with self.subTest(command=command):
+                self.assertEqual(self.hook("PreToolUse", command).get("permissionDecision"), "deny")
+        for command in ["gh pr view 1", "glab mr view 2", "gh pr merge --help"]:
+            with self.subTest(command=command):
+                self.assertNotIn("permissionDecision", self.hook("PreToolUse", command))
+
+    def test_platform_cli_depends_on_matching_live_check(self):
+        self.file(".bb-spec.yaml")
+        self.git("add", ".")
+        self.git("commit", "-qm", "baseline")
+        linked = Path(self.bb("worktree", "topic")["root"])
+        head = self.git("rev-parse", "HEAD", cwd=linked)
+        for platform, cli, opts in [
+            ("github", "gh pr", "--match-head-commit " + head),
+            ("gitlab", "glab mr", "--sha=" + head + " --auto-merge=false"),
+        ]:
+            check = f'python3 -I -B "{BB}" pr-check {platform} 9 --repo owner/repo --base main --check unit'
+            merge = f"{cli} merge 9 --repo owner/repo --squash {opts}"
+            command = f"{check} && {merge}"
+            self.assertNotIn("permissionDecision", self.hook("PreToolUse", command, cwd=linked))
+            for bad in [command.replace(" && ", " ; "), command.replace(" && ", " || "),
+                        command.replace(" && ", " --help && "),
+                        command.replace(str(BB), "/tmp/other.py"), command.replace("merge 9", "merge 8"),
+                        command.replace(head, "c" * 40), command.replace("owner/", "other/", 1),
+                        command + " --admin", command + " --auto", command + " --skip-ci",
+                        command + " --delete-branch", command + " --auto-merge=true"]:
+                with self.subTest(command=bad):
+                    self.assertEqual(self.hook("PreToolUse", bad, cwd=linked).get("permissionDecision"), "deny")
 
     def test_git_command_honors_actual_directory(self):
         self.file(".bb-spec.yaml")

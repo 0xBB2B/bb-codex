@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 from bb_git import names, required, requirements
+from bb_decisions import pending, prose
 from bb_progress import HEADER, replay
 from bb_records import clean
 from bb_workspace import Workspace, checkouts, git, inside, safe
@@ -87,6 +88,7 @@ def excerpts(path, text, term):
     """保留原文、决定人标题和行号，供后续会话核实。"""
     section, owner = "", ""
     hits, reasons = [], []
+    questions, answers, matches = {}, {}, set()
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
         if line.startswith("## "):
@@ -96,10 +98,33 @@ def excerpts(path, text, term):
         if not line or line.startswith(("#", "|---", "| 日期", "<!--", "<a id")):
             continue
         item = {"file": path.name, "line": number, "section": owner or section, "text": line[:420]}
-        if term in line.casefold():
+        matched = term in line.casefold()
+        if section == "确认事项" and line.startswith("|"):
+            fields = [s.strip() for s in line.split("|")[1:-1]]
+            if len(fields) == 6:
+                key = fields[1]
+                questions[key] = (fields[-1], item)
+                if matched:
+                    matches.add(key)
+        if owner == "用户决策" and (answer := re.search(r"〔答复 ([\w.-]+)〕 ", line)):
+            answers[answer[1]] = item
+            if matched:
+                matches.add(answer[1])
+        if matched:
             hits.append(item)
-        elif path.name == "TECH.md" or section in ("决策记录", "缺陷复盘", "非目标"):
+        elif path.name == "TECH.md" or section in ("决策记录", "缺陷复盘", "非目标", "确认事项"):
             reasons.append(item)
+    # 确认项按追加顺序排列。旧问题的关键词可能未出现在后来的答复里。
+    related = []
+    for key, (previous, question) in questions.items():
+        if previous in matches:
+            matches.add(key)
+        if key in matches:
+            related.append(question)
+            if key in answers:
+                related.append(answers[key])
+    if related:
+        hits = list(reversed(related)) + [item for item in hits if item not in related]
     return hits, reasons
 
 
@@ -114,7 +139,7 @@ def scan(ws, scope, args, term, tags, seen, warnings):
         if not overview.is_file():
             continue
         topic = folder.name
-        hits, reasons, feature = [], [], False
+        hits, reasons, feature, questions = [], [], False, {}
         for path in sorted(folder.glob("*.md")):
             if path.is_symlink() or not path.is_file():
                 continue
@@ -122,6 +147,11 @@ def scan(ws, scope, args, term, tags, seen, warnings):
             if path == overview:
                 feature = any(term in line.casefold() for line in text.splitlines()
                               if line.startswith("features:"))
+                if "## 确认事项" in text:
+                    try:
+                        questions = pending(prose(text))
+                    except ValueError as error:
+                        warnings.append(f"{topic} 确认事项无法核对，{error}")
             found, context = excerpts(path, text, term)
             hits.extend(found)
             reasons.extend(context)
@@ -138,15 +168,16 @@ def scan(ws, scope, args, term, tags, seen, warnings):
         for item in reasons:
             category = "TECH" if item["file"] == "TECH.md" else item["section"]
             samples[category] = item
-        evidence = hits[:4] + list(samples.values())[:6]
+        evidence = hits[:4]
+        evidence.extend(item for item in list(samples.values())[:6] if item not in evidence)
         evidence.extend(item for item in reasons if len(evidence) < 10 and item not in evidence)
-        identity = (topic, str(evidence))
+        identity = (topic, str(evidence), str(questions))
         if identity in seen:
             continue
         seen.add(identity)
         rank = 0 if topic in tags or feature or term == topic.casefold() else (1 if match else 2)
         yield rank, {"topic": topic, "path": str(overview), "scope": scope, "branch": ws.branch,
-                     "evidence": evidence}
+                     "evidence": evidence, "pending": questions}
 
 
 def recall(ws, args):

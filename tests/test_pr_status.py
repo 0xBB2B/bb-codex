@@ -13,14 +13,18 @@ class ReviewStatusTest(ProjectTest):
         queued = {"__typename": "StatusContext", "state": "PENDING"}
         failed = {"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "FAILURE"}
         for patch, wanted in [
-            ({}, "none"),
+            ({}, "ci_missing"),
+            ({"isDraft": True}, "draft"),
+            ({"reviewDecision": "CHANGES_REQUESTED"}, "changes_requested"),
+            ({"reviewDecision": "REVIEW_REQUIRED"}, "review_required"),
             ({"mergeable": "CONFLICTING"}, "conflict"),
             ({"mergeStateStatus": "UNKNOWN"}, "computing"),
             ({"mergeStateStatus": "BLOCKED"}, "other:BLOCKED"),
             ({"statusCheckRollup": [queued]}, "ci_running"),
             ({"statusCheckRollup": [{"__typename": "CheckRun", "status": "IN_PROGRESS"}]}, "ci_running"),
             ({"statusCheckRollup": [queued, failed]}, "ci_failed"),
-            ({"statusCheckRollup": [{**failed, "conclusion": "SUCCESS"}]}, "none"),
+            ({"statusCheckRollup": [{**failed, "conclusion": "SUCCESS"}]}, "review_unverified"),
+            ({"statusCheckRollup": [{**failed, "conclusion": "SKIPPED"}]}, "other:checks"),
             ({"statusCheckRollup": [{**failed, "conclusion": "UNKNOWN"}]}, "other:checks"),
         ]:
             with self.subTest(patch=patch):
@@ -30,7 +34,8 @@ class ReviewStatusTest(ProjectTest):
     def test_gitlab_pipeline_and_review_requirements(self):
         for detail, pipeline, wanted in [
             ("conflict", None, "conflict"), ("need_rebase", None, "conflict"),
-            ("preparing", None, "computing"), ("mergeable", "success", "none"),
+            ("preparing", None, "computing"), ("mergeable", "success", "review_unverified"),
+            ("mergeable", None, "ci_missing"),
             ("ci_must_pass", "running", "ci_running"), ("ci_still_running", None, "ci_running"),
             ("ci_must_pass", "failed", "ci_failed"), ("not_approved", None, "other:not_approved"),
             ("mergeable", "failed", "ci_failed"),
