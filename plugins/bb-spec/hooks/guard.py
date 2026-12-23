@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/bb-spec/scripts"))
 from bb_workspace import git
 from bb_worktree import kind
+from bb_git import main_branches
 
 DEPS = re.compile(
     r"(?:^|/)(?:package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|"
@@ -104,12 +105,21 @@ def git_commands(line, cwd, depth=0):
         elif program in {"sh", "bash", "zsh"} and depth < 2 and len(words) >= 2:
             if words[0].startswith("-") and "c" in words[0]:
                 yield from git_commands(words[1], cwd, depth + 1)
+        elif program in {"gh", "glab"}:
+            while words and words[0].startswith("-"):
+                flag = words.pop(0)
+                if flag in ("--repo", "-R", "--hostname") and words:
+                    words.pop(0)
+            if words[:2] == (["pr", "merge"] if program == "gh" else ["mr", "merge"]):
+                yield cwd, program, words[2:]
         elif program in {"git", "git.exe"}:
             target = cwd
             while words and words[0].startswith("-"):
                 flag = words.pop(0)
                 if flag in ("-C", "--work-tree") and words:
                     target = (target / words.pop(0)).resolve()
+                elif flag.startswith("--work-tree="):
+                    target = (target / flag.partition("=")[2]).resolve()
                 elif flag.startswith("-C"):
                     target = (target / flag[2:]).resolve()
                 elif flag in ("-c", "--git-dir", "--namespace", "--config-env") and words:
@@ -132,27 +142,130 @@ def preview_commit(args):
     return False
 
 
+def unsafe_push(args, branch, protected):
+    """仅允许目标明确的分支或标签，避免依赖 push.default 和远端的默认推送配置。"""
+    values = iter(args)
+    remote = None
+    refs = []
+    tags = False
+    for word in values:
+        if word in ("--all", "--branches", "--mirror", "--prune"):
+            return True
+        if word == "--repo":
+            remote = next(values, None)
+        elif word.startswith("--repo="):
+            remote = word.partition("=")[2]
+        elif word in ("-o", "--push-option", "--receive-pack", "--exec"):
+            next(values, None)
+        elif word == "--tags":
+            tags = True
+        elif not word.startswith("-"):
+            if remote is None:
+                remote = word
+            else:
+                refs.append(word)
+    if not refs and not tags:
+        return True
+    for ref in refs:
+        dest = ref.lstrip("+").split(":")[-1]
+        if dest.startswith("refs/tags/"):
+            continue
+        if dest == "HEAD" and ":" not in ref:
+            dest = branch
+        if not dest or any(c in dest for c in "$*?[]{}`") or dest == "HEAD":
+            return True
+        if dest.removeprefix("refs/heads/") in protected:
+            return True
+    return False
+
+
+def option(args, flag):
+    values = [arg.partition("=")[2] if "=" in arg else (args[i+1] if i+1 < len(args) else "")
+              for i, arg in enumerate(args) if arg.partition("=")[0] == flag]
+    return values[0] if len(values) == 1 else None
+
+
+def bound_merge(program, args, line, target):
+    """只识别 bb.py pr-check ... && gh/glab ... 的直接调用。钩子本身不查网络。"""
+    flag = "--match-head-commit" if program == "gh" else "--sha"
+    forbidden = {"--admin", "--auto", "--auto-merge", "--when-pipeline-succeeds",
+                 "--delete-branch", "--remove-source-branch", "-d", "--skip-ci", "--rebase", "-R"}
+    if any(a.partition("=")[0] in forbidden and a != "--auto-merge=false" for a in args):
+        return False
+    if program == "glab" and "--auto-merge=false" not in args:
+        return False
+    oid = option(args, flag)
+    if not oid or oid != git(target, "rev-parse", "--verify", "HEAD") or "--squash" not in args:
+        return False
+    if line.count("&&") != 1 or len(list(commands(line))) != 2:
+        return False
+    before, after = (shlex.split(part) for part in line.split("&&"))
+    platform, noun = ("github", "pr") if program == "gh" else ("gitlab", "mr")
+    if (len(before) < 7 or not args or not args[0].isdigit() or "-h" in before or "--help" in before
+            or not re.fullmatch(r"python3(?:\.\d+)?", Path(before[0]).name)
+            or before[1:3] != ["-I", "-B"] or before[4:7] != ["pr-check", platform, args[0]]
+            or after != [program, noun, "merge", *args]):
+        return False
+    script = Path(__file__).resolve().parents[1] / "skills/bb-spec/scripts/bb.py"
+    if (target / before[3]).resolve() != script:
+        return False
+    project = option(before, "--repo")
+    host = option(before, "--host")
+    return bool(project and option(args, "--repo") == (f"{host}/{project}" if host else project))
+
+
 def guard_git(event, line, cwd):
-    if "git" not in line:
+    if not any(tool in line for tool in ("git", "gh", "glab")):
         return
     reminder = ""
     switched = set()
     for target, action, args in git_commands(line, cwd):
-        if action not in {"commit", "push", "merge", "rebase", "worktree", "switch", "checkout"}:
+        if action not in {"commit", "push", "merge", "pull", "rebase", "worktree", "switch",
+                          "checkout", "gh", "glab"}:
             continue
         if not enabled(target):
             continue
-        if action == "switch" or (action == "checkout" and "--" not in args[:-1]):
-            switched.add(git(target, "rev-parse", "--show-toplevel") or target)
-        if action == "commit":
-            if preview_commit(args):
+        if action in ("gh", "glab"):
+            if "--help" in args or "-h" in args or "--disable-auto" in args:
                 continue
-            if switched and (git(target, "rev-parse", "--show-toplevel") or target) in switched:
-                output(event, "请分开执行切换分支和提交，先核对切换后的实际分支。", True)
+            if not bound_merge(action, args, line, target):
+                output(event, "须获合并授权，在工作树中用技能的 python3 -I -B 路径/bb.py pr-check … && "
+                              "gh pr merge 或 glab mr merge 串联同仓同编号请求。两端用 --repo，指定 --squash、"
+                              "当前完整提交号，GitLab 加 --auto-merge=false。禁止绕过、自动合并和顺带删分支。", True)
+                return
+            reminder = "合并前用 pr-check 重新核对当前提交、CI 和独立审核，仅在用户明确授权合并后操作。"
+            continue
+        if action != "commit" and ("--help" in args or "-h" in args):
+            continue
+        if action in ("merge", "rebase") and args in (["--abort"], ["--quit"]):
+            continue
+        if action == "push" and ("--dry-run" in args or "-n" in args):
+            continue
+        repo = git(target, "rev-parse", "--show-toplevel") or target
+        if action == "switch" or (action == "checkout" and "--" not in args[:-1]):
+            switched.add(repo)
+        if action in ("merge", "pull", "rebase", "push", "commit"):
+            if action == "commit" and preview_commit(args):
+                continue
+            if repo in switched:
+                output(event, "请分开执行切换和写入，核对实际分支。工作树只通过平台 PR/MR 合入主分支。", True)
                 return
             branch = git(target, "symbolic-ref", "--quiet", "--short", "HEAD")
-            default = git(target, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
-            if branch in ("main", "master") or (branch and default == f"origin/{branch}"):
+            protected = main_branches(target)
+            if action == "push" and unsafe_push(args, branch, protected):
+                output(event, "请只推送明确指定的工作分支，提交 GitHub PR 或 GitLab MR。"
+                              "禁止直接推主分支、批量或目标不明的推送。", True)
+                return
+            if action in ("merge", "pull", "rebase") and branch in protected:
+                if (action == "pull" and len(args) == 3 and args[0] == "--ff-only"
+                        and args[1] in (git(target, "remote") or "").splitlines() and args[2] == branch):
+                    reminder = "只在确认平台已合并、主目录干净且可快进时同步同名远端分支。"
+                    continue
+                output(event, "禁止本地合入主分支。通过 GitHub PR 或 GitLab MR，"
+                              "等 CI 和独立审核通过并获授权后在平台合并。合后仅从远端同名分支快进同步。", True)
+                return
+        if action == "commit":
+            if branch in protected:
                 output(event, "BB-Spec 禁止直接提交主分支。请先确认工作分支，分开执行切换与提交。", True)
                 return
             reminder = "BB-Spec 提交前核对授权和暂存范围，说明末尾保留独立的 Requirement 标记。"
@@ -171,7 +284,9 @@ def main(payload):
     if event == "SessionStart" and enabled(cwd):
         output(event, "本项目使用 $bb-spec:bb-spec。只读提问保持只读。先用 status 和 recall 核对工作树、历史决定和根因。"
                       "在写代码、PRD、计划或测试前用 worktree 确认独立目录，后续操作指定返回的 root。"
-                      "有待定取舍用 Codex 提问工具。及时用 decide 区分用户与 Agent 决策，修复用 diagnose，核对证据后 finish。")
+                      "有待定取舍用 Codex 提问工具。及时用 decide 区分用户与 Agent 决策，修复用 diagnose，核对证据后 finish。"
+                      "只通过 GitHub PR 或 GitLab MR 合回，禁止本地合主线再推送。合并须明确授权，"
+                      "用 pr-check 核实当前提交的 CI 和独立审核，平台合并后再核验远端。")
     elif event == "PreToolUse" and tool in ("Bash", "apply_patch") and isinstance(line, str):
         targets = patch_targets(line, cwd) if tool == "apply_patch" else write_targets(line, cwd)
         if touches_primary(targets):

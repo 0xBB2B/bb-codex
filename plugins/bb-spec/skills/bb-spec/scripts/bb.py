@@ -11,7 +11,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bb_workspace import Workspace
 from bb_rules import Catalog
 from bb_progress import EVENTS, tasks, update, validate_start
+from bb_decisions import STAGES
 from bb_git import pr_status, quiz_diff, trace
+from bb_delivery import preflight
+from bb_review import inspect_request
 from bb_recall import recall
 from bb_cases import check_cases
 import bb_worktree as worktree
@@ -33,13 +36,20 @@ def parser():
     rules.add_argument("--show", action="store_true", help="同时输出规则正文")
     tree = commands.add_parser("worktree", help="创建或找回独立 Git 工作树，后续操作使用返回的 root")
     tree.add_argument("topic")
-    tree.add_argument("--base", default="HEAD", help="新工作树使用的起点，默认当前提交")
+    tree.add_argument("--base", help="新工作树的起点，默认取唯一远端的默认分支，无远端时取 HEAD")
     tree.add_argument("--repo", action="append", default=[], help="多仓工作区中的仓库相对路径，可重复")
     start = commands.add_parser("start", help="在独立工作树中用明确目标和执行步骤创建断点")
     start.add_argument("topic")
     start.add_argument("--goal", required=True)
     start.add_argument("--step", action="append", required=True)
     start.add_argument("--fix", action="store_true", help="缺陷修复，完成前须登记根因和回归证据")
+    ask = commands.add_parser("ask", help="登记待确认项，由主会话另用 Codex 提问工具收集答复")
+    ask.add_argument("topic")
+    ask.add_argument("key", help="本需求内唯一的确认项编号")
+    ask.add_argument("--stage", choices=STAGES, required=True)
+    ask.add_argument("--question", required=True)
+    ask.add_argument("--options", required=True, help="候选、利弊或需核对的范围")
+    ask.add_argument("--supersedes", help="改选时填写被替代的原确认项编号")
     decide = commands.add_parser("decide", help="在需求中按决定人记录选择和理由")
     decide.add_argument("topic")
     decide.add_argument("owner", choices=("user", "agent"))
@@ -49,6 +59,7 @@ def parser():
     decide.add_argument("--source", required=True, help="用户原话、选项答复或 Agent 判断的证据")
     decide.add_argument("--against", help="未选方案与否决原因")
     decide.add_argument("--tech", help="写入 TECH.md 的技术依据和细节")
+    decide.add_argument("--resolves", help="本次用户答复对应的待确认项编号")
     diagnose = commands.add_parser("diagnose", help="记录缺陷的发生条件、根因和回归证据")
     diagnose.add_argument("topic")
     for field in ("symptom", "cause", "fix", "proof", "origin"):
@@ -80,6 +91,26 @@ def parser():
     quiz.add_argument("--save", action="store_true", help="在比较后保存本次快照")
     pr = commands.add_parser("pr-status", help="从标准输入读取合并请求 JSON，离线判断当前状态与阻塞原因")
     pr.add_argument("platform", choices=["github", "gitlab"])
+    prep = commands.add_parser("preflight", help="只读检查推送前的工作树、提交及标准输入中的 PR/MR 正文")
+    prep.add_argument("base", help="已更新的远端跟踪分支，例如 origin/main")
+    prep.add_argument("--docs-base", help="独立文档仓库的基线")
+    prep.add_argument("--title", required=True)
+    prep.add_argument("--quiz", choices=("passed", "skipped", "no-points"), required=True)
+    for command, help_text in (("pr-check", "只读核对平台的 CI、独立审核和最新提交"),
+                               ("verify-merge", "核验平台已合并，远端基线包含提交与需求标记")):
+        request = commands.add_parser(command, help=help_text)
+        request.add_argument("platform", choices=("github", "gitlab"))
+        request.add_argument("number", type=int, help="PR 编号或 MR 的 iid")
+        request.add_argument("--repo", required=True, help="目标仓库，如 owner/repo")
+        request.add_argument("--source-repo", help="叉仓来源，默认与目标相同")
+        request.add_argument("--base", required=True, help="目标分支的短名")
+        request.add_argument("--remote", default="origin", help="已获取目标分支的远端名")
+        request.add_argument("--host", help="自建实例的域名")
+        if command == "pr-check":
+            request.add_argument("--check", action="append", default=[], help="必需检查名，可重复。GitHub 至少一项")
+            request.add_argument("--docs-base", help="独立文档仓库的基线")
+        else:
+            request.add_argument("--requirement", required=True, action="append", help="预检中的需求名，可重复")
     cases = commands.add_parser("cases", help="校验并排序接口或网页用例，不执行")
     cases.add_argument("kind", choices=["api", "webview"])
     cases.add_argument("files", nargs="*", help="相对用例根的一个或多个文件路径")
@@ -95,7 +126,7 @@ def run(args):
         return ws.init()
     if args.command == "worktree":
         return worktree.ensure(ws, args.topic, args.base, args.repo)
-    if args.command in ("start", "mark", "finish", "decide", "diagnose"):
+    if args.command in ("start", "mark", "finish", "ask", "decide", "diagnose"):
         if args.command == "start":
             validate_start(args)
             if worktree.kind(ws.repo) == "primary":
@@ -105,6 +136,10 @@ def run(args):
         return {"root": str(ws.root), **update(ws, args)}
     if args.command == "trace":
         return trace(ws, args.base, args.docs_base)
+    if args.command == "preflight":
+        return preflight(ws, args.base, args.title, sys.stdin.read(), args.docs_base, args.quiz)
+    if args.command in ("pr-check", "verify-merge"):
+        return inspect_request(ws, args)
     if args.command == "recall":
         return recall(ws, args)
     if args.command == "quiz-diff":

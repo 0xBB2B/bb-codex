@@ -1,6 +1,6 @@
 # 迁移范围与实测记录
 
-适用于 `bb-spec@0xbb` 1.1.0。源规范来自 [0xBB2B/bb-spec 16.4.0](https://github.com/0xBB2B/bb-spec/tree/19a8ec7c98e1169c1010be6fdeaf4680880f6855)。入口和安装步骤见 [README](../README.md)。
+适用于 `bb-spec@0xbb` 1.2.0 源码。源规范来自 [0xBB2B/bb-spec 16.4.0](https://github.com/0xBB2B/bb-spec/tree/19a8ec7c98e1169c1010be6fdeaf4680880f6855)。入口和安装步骤见 [README](../README.md)。
 
 ## 接手既有项目
 
@@ -14,11 +14,11 @@
 | 范围 | Codex 版行为 |
 |---|---|
 | 插件与规则 | 统一入口 `bb-spec:bb-spec` 提供 11 类任务。公共开发纪律独立于语言，技术规范拆成前端、Vue、后端和 Go 四包。项目可以逐包或逐条禁用，也能[自建规则包](../plugins/bb-spec/skills/bb-spec/references/setup.md) |
-| 执行与审批 | 写入前建立或核实独立 Git 工作树。普通分支也要检查实际路径。默认保留独立目录。提交、推送、开 PR 和合并均须有相应授权 |
+| 执行与审批 | 写入前建立或核实独立 Git 工作树。普通分支也要检查实际路径。默认保留独立目录。合回只走 GitHub PR 或 GitLab MR，当前提交通过 CI 和独立审核再按授权合并 |
 | 提问与记录 | 依据当前模式使用可用的 Codex 选项工具。用户答复和 Agent 判断分开写入 PRD，技术细节进 TECH.md。修复记录保留根因、触发条件和回归依据。按[追溯流程](../plugins/bb-spec/skills/bb-spec/references/context.md)查询历史，标明未合回工作树 |
 | 持续工作 | 以[任务进度](../plugins/bb-spec/skills/bb-spec/references/persistent.md)保存证据。完成记录默认隐藏，仍可追溯。绑定文件的内容变化会使未完任务的证据失效。长命令由会话跟进，不设置循环阻止退出的 Stop 钩子 |
 | 角色 | 默认在当前会话按测试、实现、复核分阶段完成。8 个[可选角色](../plugins/bb-spec/skills/bb-spec/references/delegation.md)按需使用。独立上下文仍可能共享文件和工具权限 |
-| 自动检查 | 审核信任后，进入项目时提示核对断点。补丁和常见写命令检查目标路径，提交前检查分支，应用补丁后提示核查依赖。复杂脚本、别名、外部终端和未传给钩子的操作仍要人工检查。信任管理见 [Codex 钩子说明](https://learn.chatgpt.com/docs/hooks) |
+| 自动检查 | 审核信任后，进入项目时提示核对断点。补丁和常见写命令检查目标路径，识别本地合主线、直接推主线和平台合并命令，应用补丁后提示核查依赖。复杂脚本、别名、外部终端和未传给钩子的操作仍要人工检查。信任管理见 [Codex 钩子说明](https://learn.chatgpt.com/docs/hooks) |
 | 接口与网页 | `cases` 只做本地预检和依赖排序。实际验收按[专项验收](../plugins/bb-spec/skills/bb-spec/references/acceptance.md)使用获准的执行器和隔离环境。测试程序、服务凭据和浏览器由项目提供 |
 | Web 登录 | 原规范要求把令牌放进 `localStorage`。本版新项目默认使用服务端设置的 `HttpOnly`、`Secure` Cookie，核对 `SameSite` 并防止跨站请求伪造。已有项目先核对兼容性和风险，未经授权不迁移登录方式。依据见 [OWASP 会话管理](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) 与 [跨站请求伪造防护](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html) |
 
@@ -34,8 +34,17 @@ python3 -B -m unittest discover -s tests -v
 - 在源仓库 16.4.0 的独立检出中，分别以发布提交之前的第 2、13、35、65 个提交为基线运行 `trace`。与源仓库 `branch-prds.sh` 比对，新增需求分别为 1、10、25、36 项，目录名和已合并需求结果逐项相同。兼容历史提交里 `Requirement: none（说明，原因）` 的写法。
 - 持续任务测试覆盖未通过不能结束、追加任务、三次失败、解除阻塞、并发记录、错误分支、旧表和文件变更。测试还验证了需求追溯、已暂存的改动、理解检查快照及用例依赖。
 - 安装测试使用本机 Codex CLI 注册本地市场，安装插件，通过 `app-server` 查询技能和钩子，再从安装目录执行规则选择。模拟事件使用安装目录中的钩子命令。另测可选角色配置、重装和卸载时能否保留个人与项目规则以及任务进度。未装 Codex CLI 时跳过这些测试。
-- [合并请求状态](../plugins/bb-spec/skills/bb-spec/references/git.md)使用 GitHub 和 GitLab 的本地 JSON 样例，覆盖合并、关闭、冲突、计算中、检查失败及信息不足。工具只解释查询结果，远端读取和账号选择由宿主按项目授权处理。
+- [平台检查](../plugins/bb-spec/skills/bb-spec/references/platform.md)的 `pr-status` 只离线读 JSON。`pr-check` 和 `verify-merge` 通过用户已经认证的 CLI 查询平台。测试以模拟 API 和真实临时 Git 分支覆盖成功、失败、未知、身份不符、提交过期、漏标需求和基线不可达。
 - Node.js 对原型脚本做语法检查。未装 Node.js 时该项跳过。查看末尾的跳过计数后再判断覆盖范围。
+
+## 1.2.0 的迁移核对
+
+- [工作流逐项对照](workflow-audit.md)记录需求导入、技术与算法、字段确认、原型、修订、理解检查和平台交付。`ask` 只登记待确认项，提问仍由 Codex 主会话完成。`decide --resolves` 关联实际用户答复，`status`、`recall` 与 `finish` 据此核对未决项。
+- `worktree` 以已获取的唯一远端默认分支为起点。多远端或无法定位默认分支时显式传 `--base`。无远端时沿用本地 HEAD。已有独立工作树按主题复用。
+- **脚本兼容性**。开放请求的 `pr-status` 不再用 `none` 表示可合并。原来依赖此值的脚本需要使用 `pr-check` 并检查退出码与 `ready`。缺少 CI 显示 `ci_missing`，已有成功检查但审核未经严格核对显示 `review_unverified`。合并后再运行 `verify-merge`。
+- [本仓 PR 测试](../.github/workflows/ci.yml)分开跑 Python 3.9、3.13。需要本地 Codex 的安装和加载用例由开发环境单独补验。平台保护属于仓库设置，见[建议配置](branch-protection.md)。
+- 在隔离项目模拟一个 CI 成功且显示 APPROVED 的 GitHub PR。独立 Astra Persistent 会话复跑本地测试和预检，识别当前提交的机器人批准以及旧提交的真人批准，停在等待审核。未执行真实合并。
+- 在另一份隔离项目从原目录继续一个受阻的报表修复。独立 Astra Persistent 会话定位原工作树，将新答复关联到字段问题，恢复原步骤，复现、修复并登记根因。复查确认原目录只有预置草稿，原任务已完成、无待答项，可从工作树外查到记录。
 
 ## 1.1.0 验证结果
 

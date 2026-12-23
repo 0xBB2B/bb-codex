@@ -62,6 +62,36 @@ class WorktreeTest(ProjectTest):
         self.bb("start", TOPIC, "--goal", "重复", "--step", "two", code=2)
         self.assertEqual(self.bb("status", TOPIC)["tasks"][0]["goal"], "测试")
 
+    def test_new_task_uses_remote_default_not_unrelated_local_feature(self):
+        self.git("remote", "add", "origin", "https://example.org/owner/repo")
+        self.git("update-ref", "refs/remotes/origin/trunk", self.base)
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+        self.git("switch", "-qc", "feature")
+        self.source.write_text("其他需求")
+        self.git("commit", "-qam", "另一功能")
+        task = self.bb("start", TOPIC, "--goal", "独立修复", "--step", "one")
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=task["root"]), self.base)
+        own = self.bb("worktree", "other", "--base", "HEAD")
+        self.assertEqual((Path(own["root"]) / "app.txt").read_text(), "其他需求")
+        self.assertEqual(self.git("branch", "--show-current"), "feature")
+        self.assertEqual(self.source.read_text(), "其他需求")
+
+    def test_ambiguous_remotes_need_explicit_base_only_for_new_tasks(self):
+        for remote in ("origin", "upstream"):
+            self.git("remote", "add", remote, f"https://example.org/{remote}/repo")
+            self.git("update-ref", f"refs/remotes/{remote}/main", self.base)
+            self.git("symbolic-ref", f"refs/remotes/{remote}/HEAD", f"refs/remotes/{remote}/main")
+        self.assertIn("--base", self.bb("worktree", TOPIC, code=2))
+        result = self.bb("worktree", TOPIC, "--base", "upstream/main")
+        self.assertEqual(self.bb("worktree", TOPIC)["root"], result["root"])
+
+    def test_linked_default_branch_is_not_a_task_branch(self):
+        self.git("switch", "-qc", "feature")
+        linked = self.root / "primary branch"
+        self.git("worktree", "add", "-q", str(linked), "main")
+        self.bb("start", TOPIC, "--goal", "修正", "--step", "test", cwd=linked, code=2)
+        self.assertFalse((linked / ".bb-spec").exists())
+
     def test_refuse_collision_unsafe_location_and_unrelated_task(self):
         for value in ("../a", "bad/branch", "--bad", "x..y"):
             self.bb("worktree", value, code=2)

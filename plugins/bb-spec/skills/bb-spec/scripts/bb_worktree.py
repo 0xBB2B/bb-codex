@@ -3,7 +3,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from bb_git import required
+from bb_git import main_branches, required
 from bb_records import name
 from bb_workspace import Workspace, checkouts, git, inside, relative, safe
 
@@ -93,6 +93,8 @@ def require_isolation(ws, topic):
             target = registered(repo).get(topic)
             raise ValueError(f"请在独立工作树写入，先执行 worktree {topic}，目标 {target or '待创建'}")
         branch = git(repo, "symbolic-ref", "--short", "-q", "HEAD")
+        if branch in main_branches(repo):
+            raise ValueError("独立目录仍在主分支上，请先核实并建立工作分支")
         if branch and branch.startswith(PREFIX) and branch != PREFIX + topic:
             raise ValueError(f"当前工作树属于 {branch}，请从原目录为 {topic} 创建工作树")
 
@@ -106,6 +108,8 @@ def preflight(repo, target, topic, base, multi):
     existing = registered(repo).get(topic)
     linked = kind(repo) == "linked"
     if linked:
+        if current in main_branches(repo):
+            raise ValueError("独立目录仍在主分支上，请先核实并建立工作分支")
         if (current and current.startswith(PREFIX) and current != branch) or (
                 existing and Path(existing) != repo):
             raise ValueError("已有其他任务工作树，请从原目录核对分支和任务")
@@ -125,6 +129,14 @@ def preflight(repo, target, topic, base, multi):
     result = {"repo": str(repo), "root": str(target), "branch": branch,
               "created": not existing, "dirty_source": dirty}
     if not existing:
+        if base is None:
+            remotes = required(repo, "remote").splitlines()
+            if not remotes:
+                base = "HEAD"
+            elif len(remotes) == 1:
+                base = git(repo, "symbolic-ref", "-q", f"refs/remotes/{remotes[0]}/HEAD")
+            if not base:
+                raise ValueError(f"{repo} 无法唯一确认目标远端与默认分支，请先核对并传 --base 远端/分支")
         if not base or base.startswith("-") or ":" in base:
             raise ValueError("请指定有效的工作树基线")
         oid = git(repo, "rev-parse", "--verify", "--end-of-options", base + "^{commit}")
@@ -150,7 +162,7 @@ def create(plan):
     verify(repo, target, plan["branch"])
 
 
-def ensure(ws, topic, base="HEAD", repos=()):
+def ensure(ws, topic, base=None, repos=()):
     topic = name(topic)
     if ".." in topic:
         raise ValueError("工作树主题不能包含连续的点")

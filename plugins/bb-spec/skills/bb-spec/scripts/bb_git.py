@@ -8,12 +8,24 @@ from bb_rules import read_json
 from bb_workspace import git, safe
 
 
+def main_branches(repo):
+    branches = {"main", "master"}
+    refs = git(repo, "for-each-ref", "--format=%(symref)", "refs/remotes/*/HEAD") or ""
+    for ref in refs.splitlines():
+        parts = ref.split("/", 3)
+        if len(parts) == 4 and parts[:2] == ["refs", "remotes"]:
+            branches.add(parts[3])
+    return branches
+
+
 def github_blocker(data):
     mergeable, detail = data.get("mergeable"), data.get("mergeStateStatus")
     if mergeable == "CONFLICTING" or detail == "DIRTY":
         return "conflict"
     if mergeable == "UNKNOWN" or detail == "UNKNOWN":
         return "computing"
+    if data.get("isDraft") is True:
+        return "draft"
     checks = data.get("statusCheckRollup")
     if not isinstance(checks, list) or not all(isinstance(check, dict) for check in checks):
         raise ValueError("缺少完整的 GitHub 状态检查结果")
@@ -31,11 +43,15 @@ def github_blocker(data):
         return "ci_failed"
     if any(s in ("PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED") for s in states):
         return "ci_running"
-    if any(s not in ("SUCCESS", "SKIPPED", "NEUTRAL") for s in states):
+    if any(s != "SUCCESS" for s in states):
         return "other:checks"
+    if data.get("reviewDecision") in ("CHANGES_REQUESTED", "REVIEW_REQUIRED"):
+        return data["reviewDecision"].lower()
     if mergeable != "MERGEABLE" or not isinstance(detail, str) or not detail:
         raise ValueError("无法确认 GitHub 合并条件")
-    return "none" if detail in ("CLEAN", "HAS_HOOKS") else f"other:{detail}"
+    if detail not in ("CLEAN", "HAS_HOOKS"):
+        return f"other:{detail}"
+    return "review_unverified" if states else "ci_missing"
 
 
 def gitlab_blocker(data):
@@ -46,6 +62,8 @@ def gitlab_blocker(data):
         raise ValueError("缺少 GitLab 合并条件")
     if detail in ("conflict", "need_rebase"):
         return "conflict"
+    if data.get("draft") or data.get("work_in_progress"):
+        return "draft"
     pipeline = data.get("head_pipeline")
     if pipeline is not None and not isinstance(pipeline, dict):
         raise ValueError("GitLab 流水线状态格式有误")
@@ -56,7 +74,9 @@ def gitlab_blocker(data):
                                                   "waiting_for_resource", "scheduled"):
         return "ci_running"
     if detail == "mergeable":
-        return "none" if pipeline is None or status == "success" else "other:checks"
+        if not pipeline:
+            return "ci_missing"
+        return "review_unverified" if status == "success" else "other:checks"
     return f"other:{detail}"
 
 

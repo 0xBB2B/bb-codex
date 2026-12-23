@@ -112,10 +112,10 @@ def fingerprint(path):
     return digest.hexdigest()
 
 
-def check_files(ws, state):
+def check_files(ws, state, include_done=False):
     for key, step in state["steps"].items():
         files = step.pop("files", {})
-        if not files or state["state"] in ("done", "other-branch"):
+        if not files or state["state"] == "other-branch" or (state["state"] == "done" and not include_done):
             continue
         changed = []
         for item, saved in files.items():
@@ -189,7 +189,7 @@ def update(ws, args):
             save(path, data)
         return result
 
-    recording = args.command in ("decide", "diagnose")
+    recording = args.command in ("ask", "decide", "diagnose")
     if recording and not path.exists():
         return decisions.record(ws, args)
     with locked(path.parent):

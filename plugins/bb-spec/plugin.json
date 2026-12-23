@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "bb-spec",
-  "version": "1.1.0",
-  "description": "按项目规范在独立工作树中开发，用选项确认关键取舍，在需求中追溯决策和缺陷原因。支持持续任务、断点恢复和自定义技术栈。",
+  "version": "1.2.0",
+  "description": "按规范在独立工作树开发，用选项确认关键取舍，追溯决策和缺陷根因。通过 GitHub PR 或 GitLab MR 核对 CI 与独立审核，支持持续任务和自定义规范包。",
   "author": {
     "name": "BB"
   },

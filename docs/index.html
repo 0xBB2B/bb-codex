@@ -67,7 +67,7 @@
   <main id="main">
     <section class="hero wrap" aria-labelledby="product">
       <div class="intro">
-        <div class="package"><span class="signal"></span>bb-spec@0xbb <span class="version">v1.1.0</span></div>
+        <div class="package"><span class="signal"></span>bb-spec@0xbb <span class="version">v1.2.0</span></div>
         <h1 id="product">BB-Spec</h1>
         <p class="lead">让 Codex 按你的规范开发。</p>
         <p class="summary">根据项目文件选用开发规范，先写测试，再做实现。<br class="wide">每一步都留下验证记录，换个会话也能继续。</p>
@@ -249,7 +249,7 @@ codex plugin add bb-spec@0xbb</code></pre>
         </details>
         <details>
           <summary>接入会改已有文件或自动提交吗？<svg class="icon" aria-hidden="true"><use href="#plus"/></svg></summary>
-          <p>接入时按需创建 <code>.bb-spec.yaml</code> 和缓存忽略文件，向 <code>AGENTS.md</code> 追加项目指引，保留已有内容。Git 开发默认保留独立工作树，提交、合回、推送和发布都需要对应授权。</p>
+          <p>接入时按需创建 <code>.bb-spec.yaml</code> 和缓存忽略文件，向 <code>AGENTS.md</code> 追加项目指引，保留已有内容。Git 开发默认保留独立工作树。只推工作分支，经 GitHub PR 或 GitLab MR 核对当前提交的 CI 和独立审核，获授权后在平台合并。</p>
         </details>
         <details>
           <summary>怎么更新或卸载插件？<svg class="icon" aria-hidden="true"><use href="#plus"/></svg></summary>

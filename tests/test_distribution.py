@@ -106,6 +106,9 @@ class InstalledTest(ProjectTest):
         self.env["PLUGIN_ROOT"] = str(self.installed)
         commands = json.loads((self.installed / "hooks/hooks.json").read_text())["hooks"]
         for event, tool, line in [("SessionStart", "", ""), ("PreToolUse", "Bash", "git commit"),
+                                  ("PreToolUse", "Bash", "git merge --ff-only feature"),
+                                  ("PreToolUse", "Bash", "git push origin HEAD:main"),
+                                  ("PreToolUse", "Bash", "gh pr merge 1 --admin"),
                                   ("PreToolUse", "apply_patch", "*** Add File: src/app.py"),
                                   ("PostToolUse", "apply_patch", "*** Add File: go.mod")]:
             payload = {"hook_event_name": event, "source": "resume", "cwd": str(self.project),

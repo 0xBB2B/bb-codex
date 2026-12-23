@@ -28,6 +28,88 @@ class DecisionTest(ProjectTest):
     def status(self):
         return self.bb("status", TOPIC)["tasks"][0]["decisions"]
 
+    def ask(self, key, stage="contract", *args, **kwargs):
+        return self.bb("ask", TOPIC, key, "--stage", stage, "--question", "导出字段包含手机号吗？",
+                       "--options", "脱敏 | 完整显示会暴露隐私", *args, **kwargs)
+
+    def test_unanswered_decisions_survive_resume_and_block_finish(self):
+        self.start()
+        self.record("agent", "复用查询")
+        self.record("user", "保留排序")
+        self.ask("mobile")
+        self.assertFalse(self.ask("mobile")["changed"])
+        self.review()
+        self.record("user", "--none")
+        self.assertEqual(self.status()["pending"]["mobile"]["stage"], "contract")
+        self.assertIn("手机号", self.status()["pending"]["mobile"]["question"])
+        self.assertIn("mobile", self.finish(code=2))
+        self.record("user", "--none", "--resolves", "mobile", code=2)
+        self.record("agent", "全部", "--resolves", "mobile", "--tech", "原文", code=2)
+        self.record("user", "脱敏", "--resolves", "unknown", code=2)
+        self.record("user", "脱敏", "--resolves", "mobile", code=2)
+        self.record("user", "脱敏", "--resolves", "mobile", "--tech", "phone 只留末四位")
+        self.assertFalse(self.status()["pending"])
+        self.assertIn("phone 只留末四位", (self.project / DOC / "TECH.md").read_text())
+        self.record("user", "全部", "--resolves", "mobile", "--tech", "原文", code=2)
+        self.assertEqual(self.finish()["state"], "done")
+        self.ask("late", code=2)
+
+    def test_an_open_question_in_the_prd_is_not_covered_by_unrelated_approvals(self):
+        self.start()
+        self.record("user", "保留排序")
+        self.record("agent", "复用查询")
+        self.review()
+        with (self.project / DOC / "OVERVIEW.md").open("a") as doc:
+            doc.write("\n## 确认事项\n\n"
+                      "| 日期 (UTC) | 编号 | 阶段 | 问题 | 选项与影响 | 替代 |\n"
+                      "|---|---|---|---|---|---|\n"
+                      "| 2026-12-23 | fields | contract | 手机号？ | 隐藏或脱敏 | — |\n")
+        self.assertIn("fields", self.finish(code=2))
+
+    def test_new_choices_keep_the_previous_decision_and_reopen_only_the_question(self):
+        self.ask("privacy", "requirement")
+        self.record("user", "脱敏", "--resolves", "privacy")
+        self.start()
+        self.record("agent", "导出复用权限")
+        self.ask("privacy-v2", "requirement", "--supersedes", "privacy")
+        self.ask("privacy", "technology", code=2)
+        self.ask("invalid", "requirement", "--supersedes", "missing", code=2)
+        self.ask("other", "requirement", "--supersedes", "privacy", code=2)
+        self.assertEqual(list(self.status()["pending"]), ["privacy-v2"])
+        hit = self.bb("recall", "手机号")["documents"][0]
+        self.assertIn("privacy-v2", hit["pending"])
+        self.record("user", "不导出手机号", "--resolves", "privacy-v2", "--against", "授权范围缩小")
+        visible = (self.project / DOC / "OVERVIEW.md").read_text()
+        for term in ["脱敏", "不导出手机号", "privacy-v2", "授权范围缩小"]:
+            self.assertIn(term, visible)
+        self.assertFalse(self.status()["pending"])
+
+    def test_technology_and_algorithm_require_a_linked_rationale(self):
+        self.start()
+        for stage in ["technology", "algorithm"]:
+            self.ask(stage, stage)
+            self.record("user", "采纳建议", "--resolves", stage, code=2)
+            self.record("user", "沿用", "--resolves", stage, "--tech", "选定依据")
+        self.ask("page", "interaction")
+        self.assertEqual(list(self.status()["pending"]), ["page"])
+        self.record("user", "隐藏", "--resolves", "page")
+        self.assertFalse(self.status()["pending"])
+
+    def test_lookup_by_old_question_returns_current_answer_in_a_long_prd(self):
+        self.start()
+        self.ask("privacy", "requirement")
+        self.record("user", "保留末四位", "--resolves", "privacy")
+        self.bb("ask", TOPIC, "privacy-v2", "--stage", "requirement", "--question", "范围缩小怎么办",
+                "--options", "移除或仅限本人", "--supersedes", "privacy")
+        for i in range(12):
+            self.record("user", f"排序规则 {i}")
+            if i == 7:
+                self.record("user", "只供本人查看", "--resolves", "privacy-v2",
+                            "--against", "其他角色无权访问")
+        hit = self.bb("recall", "手机号")["documents"][0]
+        self.assertIn("只供本人查看", json.dumps(hit["evidence"], ensure_ascii=False))
+        self.assertIn("其他角色无权访问", json.dumps(hit["evidence"], ensure_ascii=False))
+
     def test_reason_actor_and_tech_survive_resume_without_rewriting_prd(self):
         header = "# 导出\n\n## 决策记录\n- 旧记录保留\n\n## 验收\n原文\n"
         path = self.file(DOC + "OVERVIEW.md", header)

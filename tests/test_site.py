@@ -77,6 +77,7 @@ class SiteTest(ProjectTest):
         market = json.loads((ROOT / ".agents/plugins/marketplace.json").read_text())
         plugin = json.loads((PLUGIN / "plugin.json").read_text())
         name = plugin["name"]
+        self.assertIn(f'<span class="version">v{plugin["version"]}</span>', (SITE / "index.html").read_text())
         self.assertEqual(page.snippets["install-command"].splitlines(), [
             "codex plugin marketplace add 0xBB2B/bb-codex",
             f"codex plugin add {name}@{market['name']}"])

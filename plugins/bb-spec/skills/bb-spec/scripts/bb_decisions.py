@@ -12,6 +12,9 @@ from bb_workspace import checkouts, git, inside, safe
 OWNERS = {"user": "用户决策", "agent": "Agent 决策"}
 DECISION = "| 日期 (UTC) | 选择 | 理由 | 来源 | 未选方案及理由 | 技术细节 |"
 DIAGNOSIS = "| 日期 (UTC) | 现象 | 根因 | 修复 | 回归证据 | 涉及文件 | 关联需求或提交 |"
+QUESTION = "| 日期 (UTC) | 编号 | 阶段 | 问题 | 选项与影响 | 替代 |"
+TECH_STAGES = ("technology", "algorithm", "contract")
+STAGES = ("requirement", "interaction", *TECH_STAGES, "delivery")
 
 
 def files(ws, topic):
@@ -69,12 +72,16 @@ def section(text, title):
 def table(text, owner):
     heading = "### " + OWNERS[owner] if owner in OWNERS else "## 缺陷复盘"
     header = DECISION if owner in OWNERS else DIAGNOSIS
+    if owner == "question":
+        heading, header = "## 确认事项", QUESTION
     area = section(text, heading)
     rows = []
     if area:
         start, end = area
         lines = text[start:end].splitlines()
         if header not in lines:
+            if owner == "question" and any(line.startswith("| 日期 (UTC)") for line in lines):
+                raise ValueError("确认事项表头已变化，请核对原文")
             return rows, area, heading, header
         index = lines.index(header)
         if index + 1 == len(lines) or not lines[index + 1].startswith("|---"):
@@ -88,6 +95,32 @@ def table(text, owner):
                 raise ValueError(f"{heading} 表格不完整，请核对原文")
             rows.append(parts)
     return rows, area, heading, header
+
+
+def pending(text):
+    """问题只追加，用户决策引用问题编号。改选时另开编号，保留旧问答。"""
+    questions, replaced, answered = {}, set(), set()
+    for _, key, stage, question, options, old in table(text, "question")[0]:
+        if name(key) in questions or stage not in STAGES:
+            raise ValueError(f"确认项编号重复或阶段无效 {key}")
+        if old != "—":
+            if old not in questions or old in replaced or questions[old]["stage"] != stage:
+                raise ValueError(f"无法确认 {key} 的替代关系，请核对 {old}")
+            replaced.add(old)
+        questions[key] = {"stage": stage, "question": html.unescape(question),
+                          "options": html.unescape(options), "supersedes": None if old == "—" else old}
+    for row in table(text, "user")[0]:
+        match = re.match(r"^〔答复 ([\w.-]+)〕 ", row[3])
+        if not match:
+            continue
+        key = match[1]
+        if key not in questions or key in answered or row[1] == "无新增决策":
+            raise ValueError(f"请核对确认项 {key} 与对应的用户答复")
+        if questions[key]["stage"] in TECH_STAGES and not re.fullmatch(
+                r"\[详见\]\(TECH.md#bb-[0-9a-f]+\)", row[-1]):
+            raise ValueError(f"确认项 {key} 需要 --tech 把技术选择和依据写进 TECH.md")
+        answered.add(key)
+    return {key: item for key, item in questions.items() if key not in replaced and key not in answered}
 
 
 def insert(text, owner, values):
@@ -144,6 +177,8 @@ def inspect(ws, topic, fix=False):
     result["diagnoses"] = len(table(text, "diagnosis")[0])
     if fix and not result["diagnoses"]:
         result["missing"].append("diagnose")
+    result["pending"] = pending(text)
+    result["missing"].extend("待确认 " + key for key in result["pending"])
     return result
 
 
@@ -155,12 +190,22 @@ def record(ws, args, goal=None, fix=False):
     path, tech = files(ws, args.topic)
     editable(ws, path.parent)
     detail = None
-    if args.command == "decide":
+    if args.command == "ask":
+        owner = "question"
+        values = [name(args.key), args.stage, cell(args.question), cell(args.options),
+                  name(args.supersedes) if args.supersedes else "—"]
+    elif args.command == "decide":
         if bool(args.choice) == args.none or (args.none and (args.tech or args.against)):
             raise ValueError("填写具体决定，或仅在确实没有新增决策时用 --none 并说明依据")
         owner = args.owner
         values = [cell(args.choice or "无新增决策"), cell(args.why), cell(args.source),
                   cell(args.against) if args.against else "—"]
+        if values[2].startswith("〔答复 "):
+            raise ValueError("答复编号由 --resolves 指定")
+        if args.resolves:
+            if args.none or owner != "user":
+                raise ValueError("只有明确的用户答复才能解决待确认项")
+            values[2] = f"〔答复 {name(args.resolves)}〕 " + values[2]
         if args.tech:
             detail = cell(args.tech)
             key = "bb-" + hashlib.sha256("\0".join([owner, *values, detail]).encode()).hexdigest()[:16]
@@ -177,6 +222,10 @@ def record(ws, args, goal=None, fix=False):
     with locked(path.parent):
         before = path.read_text(encoding="utf-8") if path.exists() else f"# {cell(goal or args.topic)}\n"
         text = insert(before, owner, values)
+        if owner == "question" or (owner == "user" and args.resolves):
+            if owner == "user" and text != before and args.resolves not in pending(prose(before)):
+                raise ValueError(f"没有待确认项 {args.resolves}，改选时请用 ask --supersedes 另记问题")
+            pending(prose(text))
         if detail:
             body = tech.read_text(encoding="utf-8") if tech.exists() else "# 技术决策\n"
             anchor = f'<a id="{key}"></a>'
