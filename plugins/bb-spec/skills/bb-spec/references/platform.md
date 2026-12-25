@@ -34,11 +34,11 @@ python3 -I -B "BB_PATH" pr-check github 123 --repo owner/repo --base main --chec
 python3 -I -B "BB_PATH" pr-check gitlab 456 --repo group/repo --base main --check unit && glab mr merge 456 --repo group/repo --squash --sha FULL_HEAD --auto-merge=false --squash-message "$(cat '/私有目录/标题和正文.txt')"
 ```
 
-自建实例的合并命令用 `--repo 域名/组织/项目`。参见 [gh 合并参数](https://cli.github.com/manual/gh_pr_merge)和 [glab 合并参数](https://docs.gitlab.com/cli/mr/merge/)。GitLab 流水线运行时可能默认开启自动合并，必须显式关闭。禁止管理员绕过、跳过 CI、自动合并和顺带删除分支。若仓库只允许队列或其他合并方式，核实仓库策略和保留需求标记的办法，缺少条件则报告阻塞。队列中、已关闭、命令已发送均不能说已合并。当前钩子只检查识别出的命令，远端保护负责在真正写入时强制执行策略。
+自建实例的合并命令用 `--repo 域名/组织/项目`。参见 [gh 合并参数](https://cli.github.com/manual/gh_pr_merge)和 [glab 合并参数](https://docs.gitlab.com/cli/mr/merge/)。GitLab 流水线运行时可能默认开启自动合并，必须显式关闭。禁止管理员绕过、跳过 CI、自动合并或在合并命令中要求删除分支。若仓库只允许队列或其他合并方式，核实仓库策略和保留需求标记的办法，缺少条件则报告阻塞。队列中、已关闭、命令已发送均不能说已合并。当前钩子只检查识别出的命令，远端保护负责在真正写入时强制执行策略。
 
 ## 合并后再收尾
 
 1. 重新读取同一请求，确认平台已合并。在保留的工作分支执行 `git fetch origin main`。使用预检返回的每个需求名重复传 `--requirement`，确实无关联时传 `none`。例如 `bb verify-merge github 123 --repo owner/repo --base main --requirement 2026-12-22.export`。GitLab 换平台和编号，优先核对压缩提交。要求合并提交位于远端目标历史中，提交末尾标记与预检集合一致。
 2. 再查合并提交的标题、全文、关键取舍和回归依据。缺失标记、提交不可达、验证失败时保留现场并报告，不能改写远端历史、清理或发布。恢复会话缺预检记录时回查请求原提交和 PRD，不用猜测的编号。
 3. 需要并获准同步主目录时，先确认干净、当前为对应主分支且没有本地分叉，再在主目录执行 `git pull --ff-only origin main`。禁止本地合工作分支、强制重置或把本地主线推回远端。
-4. 默认保留目录和分支。得到单独清理授权后，确认没有用户改动、未交付提交和仍需保留的诊断资料。先停止本任务服务，再移除本任务工作树、最后处理分支。压缩合并后 Git 可能拒绝普通删分支，保留并说明，不强删。
+4. 默认保留本地工作树和分支。GitHub 可按[建仓设置](github-repo.md)自动清理远端来源分支，无需手动补删。得到单独清理授权后，确认没有用户改动、未交付提交和仍需保留的诊断资料。先停止本任务服务，再移除本任务工作树、最后处理分支。压缩合并后 Git 可能拒绝普通删分支，保留并说明，不强删。

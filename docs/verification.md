@@ -1,6 +1,6 @@
 # 迁移范围与实测记录
 
-适用于 `bb-spec@0xbb` 1.2.0 源码。源规范来自 [0xBB2B/bb-spec 16.4.0](https://github.com/0xBB2B/bb-spec/tree/19a8ec7c98e1169c1010be6fdeaf4680880f6855)。入口和安装步骤见 [README](../README.md)。
+适用于 `bb-spec@0xbb` 1.2.1 源码。源规范来自 [0xBB2B/bb-spec 16.4.0](https://github.com/0xBB2B/bb-spec/tree/19a8ec7c98e1169c1010be6fdeaf4680880f6855)。入口和安装步骤见 [README](../README.md)。
 
 ## 接手既有项目
 
@@ -36,6 +36,10 @@ python3 -B -m unittest discover -s tests -v
 - 安装测试使用本机 Codex CLI 注册本地市场，安装插件，通过 `app-server` 查询技能和钩子，再从安装目录执行规则选择。模拟事件使用安装目录中的钩子命令。另测可选角色配置、重装和卸载时能否保留个人与项目规则以及任务进度。未装 Codex CLI 时跳过这些测试。
 - [平台检查](../plugins/bb-spec/skills/bb-spec/references/platform.md)的 `pr-status` 只离线读 JSON。`pr-check` 和 `verify-merge` 通过用户已经认证的 CLI 查询平台。测试以模拟 API 和真实临时 Git 分支覆盖成功、失败、未知、身份不符、提交过期、漏标需求和基线不可达。
 - Node.js 对原型脚本做语法检查。未装 Node.js 时该项跳过。查看末尾的跳过计数后再判断覆盖范围。
+
+## 1.2.1 的 GitHub 建仓设置
+
+[建仓步骤](../plugins/bb-spec/skills/bb-spec/references/github-repo.md)仅适用于本次确认创建成功的 GitHub 仓库。`test_github_pr_defaults` 核对完整的八项配置及其类型。`test_codex_install_and_discovery` 在独立环境检查安装后的建仓说明和配置文件。测试不创建或修改远端仓库。
 
 ## 1.2.0 的迁移核对
 
