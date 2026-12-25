@@ -14,6 +14,24 @@ PLUGIN_ID = "bb-spec@0xbb"
 
 
 class DistributionTest(ProjectTest):
+    def test_github_pr_defaults(self):
+        settings = SKILL / "assets/github-pr-defaults.json"
+        self.assertTrue(settings.is_file(), "技能缺少新建 GitHub 仓库的 PR 默认配置")
+        defaults = json.loads(settings.read_text(encoding="utf-8"))
+        expected = {
+            "allow_merge_commit": False,
+            "allow_squash_merge": True,
+            "squash_merge_commit_title": "PR_TITLE",
+            "squash_merge_commit_message": "PR_BODY",
+            "allow_rebase_merge": False,
+            "allow_update_branch": False,
+            "allow_auto_merge": False,
+            "delete_branch_on_merge": True,
+        }
+        self.assertEqual(defaults, expected)
+        for key, value in expected.items():
+            self.assertIs(type(defaults[key]), type(value), key)
+
     def test_manifest_links_and_pack_files(self):
         market = json.loads((ROOT / ".agents/plugins/marketplace.json").read_text())
         manifest = json.loads((PLUGIN / "plugin.json").read_text())
@@ -171,6 +189,8 @@ class InstalledTest(ProjectTest):
         self.assertTrue(row["enabled"])
         entry = self.entry
         self.assertEqual((entry / "SKILL.md").read_bytes(), (SKILL / "SKILL.md").read_bytes())
+        for relative in ("references/github-repo.md", "assets/github-pr-defaults.json"):
+            self.assertEqual((entry / relative).read_bytes(), (SKILL / relative).read_bytes())
         rules = self.installed_bb("rules", "--file", "app/Orders.vue")
         self.assertEqual({r["id"] for r in rules["rules"]},
                          {"frontend/frontend-constraints", "vue/vue-constraints"})

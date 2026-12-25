@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "bb-spec",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "按规范在独立工作树开发，用选项确认关键取舍，追溯决策和缺陷根因。通过 GitHub PR 或 GitLab MR 核对 CI 与独立审核，支持持续任务和自定义规范包。",
   "author": {
     "name": "BB"
