@@ -3,7 +3,8 @@ import re
 
 import bb_decisions as decisions
 import bb_progress as progress
-from bb_git import main_branches, required, requirements, revisions, trace
+import bb_documents as documents
+from bb_git import main_branches, names, required, requirements, revisions, trace
 from bb_workspace import git
 from bb_worktree import kind
 
@@ -54,15 +55,21 @@ def branch_pair(ws, base):
     return revisions(ws.repo, ref)
 
 
-def local_evidence(ws, topic):
+def local_evidence(ws, topic, development):
     path = progress.location(ws, topic)
     if not path.is_file():
         info = decisions.inspect(ws, topic)
+        if development or any(info["documents"][field]["key"] for field in documents.STAGES.values()):
+            documents.require(info["documents"])
         if info["pending"] or "TECH.md" in info["missing"]:
             raise ValueError(f"{topic} 的确认或技术依据不完整 {info['missing']}")
         return
     text = path.read_text(encoding="utf-8")
     state = progress.summary(ws, path, text)
+    if "decisions" in state:
+        documents.require(state["decisions"]["documents"])
+    elif development:
+        documents.require(decisions.inspect(ws, topic)["documents"])
     if state["state"] != "done":
         raise ValueError(f"{topic} 未完成本地验收，请核实后 finish")
     if "decisions" in state and state["decisions"]["missing"]:
@@ -92,8 +99,10 @@ def preflight(ws, remote_ref, title, body, docs_base=None, quiz=None):
         tagged.update(trailer(message))
     if tagged != topics:
         raise ValueError(f"工作提交的 Requirement 与关联需求不一致，请核对 {sorted(tagged ^ topics)}")
+    changed = names(required(ws.repo, "diff", "--no-renames", "--name-only", "-z", base, head))
+    development = any(not documents.is_document(path) for path in changed)
     for topic in history["new"]:
-        local_evidence(ws, topic)
+        local_evidence(ws, topic, development)
     description(title, body, topics, quiz)
     return {"branch": ws.branch, "head": head, "base": base, "requirements": sorted(topics),
             "quiz": quiz, "preflight": "passed"}

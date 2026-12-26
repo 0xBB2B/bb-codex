@@ -4,6 +4,8 @@
 
 ## 跨阶段容易遗漏的决定
 
+所有开发入口都先做[开工确认](../plugins/bb-spec/skills/bb-spec/references/document-review.md)。主会话同时展示需求和技术栈两份 Markdown 的链接与版本。用户明确通过两份当前文档后才写开发计划、制作原型、编写测试和实现。恢复任务时重新核对版本与用户答复。
+
 | 环节 | 要确认、核对或保留什么 | 在 Codex 中从哪里接续 |
 |---|---|---|
 | git-clone | 多个地址可能是一个工作区或多个项目。先核对目录、文档归属、各仓账号和基线，避免写到错误项目 | [接入](../plugins/bb-spec/skills/bb-spec/references/setup.md)与[工作树](../plugins/bb-spec/skills/bb-spec/references/git.md) |

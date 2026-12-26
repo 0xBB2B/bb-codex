@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BB-Spec · 让 Codex 按项目规范开发</title>
-  <meta name="description" content="BB-Spec 是开源的 Codex 开发规范插件。按文件选用规范，先写失败测试，再实现、复核和验收。长任务可从项目记录接着做，支持自定义语言、框架与引擎规范。">
+  <meta name="description" content="BB-Spec 是开源的 Codex 开发规范插件。确认需求和技术栈两份文档后，按项目规范测试、实现和验收。长任务可从项目记录接着做，支持自定义语言、框架与引擎规范。">
   <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="https://0xbb.me/bb-codex/">
   <meta property="og:type" content="website">
@@ -67,10 +67,10 @@
   <main id="main">
     <section class="hero wrap" aria-labelledby="product">
       <div class="intro">
-        <div class="package"><span class="signal"></span>bb-spec@0xbb <span class="version">v1.2.1</span></div>
+        <div class="package"><span class="signal"></span>bb-spec@0xbb <span class="version">v1.3.0</span></div>
         <h1 id="product">BB-Spec</h1>
         <p class="lead">让 Codex 按你的规范开发。</p>
-        <p class="summary">根据项目文件选用开发规范，先写测试，再做实现。<br class="wide">每一步都留下验证记录，换个会话也能继续。</p>
+        <p class="summary">先确认需求和技术栈两份文档，再按规范开发。<br class="wide">每一步都留下验证记录，换个会话也能继续。</p>
         <div class="actions">
           <a class="button primary" href="#install">开始安装<svg class="icon" aria-hidden="true"><use href="#down"/></svg></a>
           <button type="button" class="button secondary" data-copy="install-command" hidden>
@@ -88,7 +88,7 @@
         <div class="section-head">
           <div>
             <p class="eyebrow">工作流示例</p>
-            <h2 id="flow-title">从失败测试到验收</h2>
+            <h2 id="flow-title">从开工确认到验收</h2>
           </div>
           <a class="text-link" href="https://github.com/0xBB2B/bb-codex/blob/main/docs/verification.md">查看实测记录<svg class="icon" aria-hidden="true"><use href="#diagonal"/></svg></a>
         </div>
@@ -98,7 +98,7 @@
             <input class="sr-only" type="radio" name="step" id="requirements" aria-controls="case-goal" checked>
             <label for="requirements">
               <span class="number">01</span>
-              <span>明确需求<small>确认免邮门槛的边界</small></span>
+              <span>开工确认<small>审阅需求与技术栈</small></span>
             </label>
             <input class="sr-only" type="radio" name="step" id="reproduce" aria-controls="case-failure">
             <label for="reproduce">
@@ -124,7 +124,7 @@
               <div class="pane" id="case-goal">
                 <p class="bubble">订单刚好满额也要免邮。门槛设为 0 时，关闭免邮。</p>
                 <h3><img src="./assets/mark.svg" width="22" height="22" alt="">Codex</h3>
-                <p>先确认这两种情况。假设固定运费为 5 分，所有金额都以分为单位。</p>
+                <p>请确认两份文档。<code>OVERVIEW.md</code> 列出下表的免邮条件，<code>TECH.md</code> 沿用 Go，金额以分为单位。</p>
                 <table>
                   <thead><tr><th>订单金额</th><th>免邮门槛</th><th>应收运费</th></tr></thead>
                   <tbody>
@@ -135,7 +135,7 @@
               </div>
               <div class="pane" id="case-failure">
                 <h3><span class="status fail">×</span>两条断言失败</h3>
-                <p>先不改实现。用新测试检查当前行为，确认运费具体错在哪里。</p>
+                <p>两份文档已通过。用新测试检查当前行为，确认运费具体错在哪里。</p>
                 <pre class="output"><code>$ go test -run TestFreight ./service
 
 <span class="failed">FAIL</span>  Freight(100, 100, 5)
@@ -164,7 +164,7 @@
             </div>
           </div>
         </fieldset>
-        <p class="resume"><span class="infinity" aria-hidden="true">∞</span><span><strong>在 Persistent 模式下接着做。</strong>恢复会话时，Codex 会核对任务记录和当前改动。已绑定的文件变了，就先重新验证。<a href="https://github.com/0xBB2B/bb-codex/blob/main/plugins/bb-spec/skills/bb-spec/references/persistent.md">了解断点恢复</a></span></p>
+        <p class="resume"><span class="infinity" aria-hidden="true">∞</span><span><strong>在 Persistent 模式下接着做。</strong>恢复会话时核对两份文档和进度。需求或技术栈改变时，只重审受影响的文档。<a href="https://github.com/0xBB2B/bb-codex/blob/main/plugins/bb-spec/skills/bb-spec/references/persistent.md">了解断点恢复</a></span></p>
       </div>
     </section>
 

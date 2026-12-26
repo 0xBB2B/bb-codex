@@ -24,6 +24,68 @@ class HooksTest(ProjectTest):
         self.assertNotEqual(body.get("permissionDecision"), "allow")
         return body
 
+    def test_development_waits_for_review_in_task_worktree(self):
+        self.file(".bb-spec.yaml")
+        self.git("add", ".")
+        self.git("commit", "-qm", "接入")
+        tree = Path(self.bb("worktree", "export")["root"])
+        for cmd, tool in (("touch app.py", "Bash"), ("*** Add File: test.py", "apply_patch")):
+            result = self.hook("PreToolUse", cmd, cwd=tree, tool=tool)
+            self.assertEqual(result.get("permissionDecision"), "deny")
+            self.assertIn("OVERVIEW.md", result["permissionDecisionReason"])
+
+    def test_pending_and_changed_documents_only_allow_review_material(self):
+        self.file(".bb-spec.yaml", "base_dir: specs")
+        self.git("add", ".")
+        self.git("commit", "-qm", "接入")
+        tree = Path(self.bb("worktree", "export")["root"])
+        prd = "specs/docs/prd/export"
+        for cmd in ("git status", "cat README.md", f"mkdir -p {prd}", f"touch {prd}/OVERVIEW.md",
+                    f"echo x > {prd}/TECH.md"):
+            self.assertNotIn("permissionDecision", self.hook("PreToolUse", cmd, cwd=tree))
+        self.assertFalse(self.hook("PreToolUse", "*** Add File: README.md", cwd=tree, tool="apply_patch"))
+        self.approve_documents("export", tree, base="specs")
+        self.assertFalse(self.hook("PreToolUse", "touch app.py", cwd=tree))
+        self.assertFalse(self.hook("PreToolUse", f"touch '{tree}/src/app.py'"))
+        patch = f"*** Update File: {prd}/TECH.md\n*** Add File: src/app.py"
+        self.assertEqual(self.hook("PreToolUse", patch, cwd=tree, tool="apply_patch")["permissionDecision"],
+                         "deny")
+        (tree / prd / "TECH.md").write_text("# 技术栈\n新增数据库。")
+        for cmd in ("touch app.py", "touch README.md", "mkdir -p specs/docs/plan/export",
+                    f"touch {prd}/TECH.md tests/test.py", "echo x > pyproject.toml",
+                    f"touch '{tree}/specs/docs/prd/other/TECH.md'", "bash -c 'touch test.py'",
+                    f"rm -rf {prd}"):
+            with self.subTest(command=cmd):
+                self.assertEqual(self.hook("PreToolUse", cmd, cwd=tree).get("permissionDecision"), "deny")
+        self.assertFalse(self.hook("PreToolUse", f"*** Update File: {prd}/TECH.md", cwd=tree,
+                                   tool="apply_patch"))
+        (tree / prd / "OVERVIEW.md").write_text("~~~\n未关闭的示例")
+        self.assertEqual(self.hook("PreToolUse", "touch app.py", cwd=tree)["permissionDecision"], "deny")
+        self.assertFalse(self.hook("PreToolUse", f"touch {prd}/OVERVIEW.md", cwd=tree))
+
+    def test_detached_checkout_uses_its_own_pending_documents(self):
+        self.file(".bb-spec.yaml")
+        self.file(".bb-spec/docs/prd/archive/OVERVIEW.md", "# 旧项目已有的文档")
+        self.git("add", ".")
+        self.git("commit", "-qm", "接入")
+        tree = self.root / "Codex"
+        self.git("worktree", "add", "-q", "--detach", str(tree), "HEAD")
+        self.file(tree / ".bb-spec/docs/prd/export/OVERVIEW.md", "R1 包含付款日期。")
+        self.assertEqual(self.hook("PreToolUse", "touch app.py", cwd=tree)["permissionDecision"], "deny")
+        self.approve_documents("export", tree)
+        self.assertFalse(self.hook("PreToolUse", "touch app.py", cwd=tree))
+        self.assertNotIn("archive", [t["topic"] for t in self.bb("status", cwd=tree)["tasks"]])
+        self.assertTrue(self.bb("recall", "archive", cwd=tree)["documents"])
+        self.file(tree / ".bb-spec/docs/prd/export/TECH.md", "~~~未关闭")
+        self.assertEqual(self.hook("PreToolUse", "touch app.py", cwd=tree)["permissionDecision"], "deny")
+        fix = "*** Update File: .bb-spec/docs/prd/export/TECH.md"
+        self.assertFalse(self.hook("PreToolUse", fix, tool="apply_patch", cwd=tree))
+
+    def test_named_worktree_before_project_init_still_requires_review(self):
+        self.git("commit", "--allow-empty", "-qm", "新项目")
+        tree = Path(self.bb("worktree", "new")["root"])
+        self.assertEqual(self.hook("PreToolUse", "touch src.py", cwd=tree).get("permissionDecision"), "deny")
+
     def test_unrelated_repos_are_silent(self):
         self.assertFalse(self.hook("SessionStart"))
         self.assertFalse(self.hook("PreToolUse", "git commit -m x"))
@@ -186,6 +248,7 @@ class HooksTest(ProjectTest):
                     result = self.hook("PreToolUse", patch, tool="apply_patch", cwd=cwd)
                     self.assertEqual(result.get("permissionDecision"), "deny")
                     self.assertIn("worktree", result["permissionDecisionReason"])
+        self.approve_documents("topic", linked)
         self.assertFalse(self.hook("PreToolUse", f"*** Add File: {linked}/new/a.txt", tool="apply_patch"))
         self.assertFalse(self.hook("PreToolUse", "*** Add File: file.txt", tool="apply_patch", cwd=linked))
         (linked / "outside").symlink_to(self.project)
@@ -204,6 +267,7 @@ class HooksTest(ProjectTest):
                         f"cd '{linked}' && echo ok > '{self.project}/old.txt'"]:
             with self.subTest(command=command):
                 self.assertEqual(self.hook("PreToolUse", command).get("permissionDecision"), "deny")
+        self.approve_documents("topic", linked)
         for command in ["git worktree list --porcelain", "git status --short", "cat .bb-spec.yaml",
                         "rg 'a > b' .", "true 2>/dev/null", "python3 -I -B bb.py worktree fix",
                         f"cd '{linked}' && echo ok > test.txt", f"touch '{linked}/file.txt'"]:

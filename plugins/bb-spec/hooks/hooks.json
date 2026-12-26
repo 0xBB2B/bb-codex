@@ -1,5 +1,5 @@
 {
-  "description": "在 BB-Spec 项目中提醒恢复任务，检查写入目录、主分支保护、PR/MR 合并前置检查和依赖变更。",
+  "description": "在 BB-Spec 项目中提醒恢复任务，检查写入目录、两份开发文档的批准、主分支保护、PR/MR 合并前置检查和依赖变更。",
   "hooks": {
     "SessionStart": [
       {

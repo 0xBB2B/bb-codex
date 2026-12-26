@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from bb_records import clean, locked, name, save
 from bb_workspace import inside, safe
 import bb_decisions as decisions
+import bb_documents as documents
 
 HEADER = """# BB-Spec 任务进度
 <!-- bb-spec:progress:1 -->
@@ -137,11 +138,15 @@ def summary(ws, path, text):
         data.update(replay(text, ws.branch))
         check_files(ws, data)
         data["decisions"] = decisions.inspect(ws, data["topic"], data["fix"])
+        if data["state"] in ("active", "stale") and not data["decisions"]["documents"]["ready"]:
+            data.update(state="awaiting_review", next=None)
     elif "<!-- bb-spec:progress:" in text:
         raise ValueError(f"未知或损坏的进度格式 {path}")
     else:
         rows = re.findall(r"(?m)^\s*\|\s*\d+\s*\|[^|]+\|\s*([^|]+?)\s*\|", text)
         data["state"] = "done" if rows and all(r == "done" for r in rows) else "legacy"
+        if data["state"] == "legacy":
+            data["decisions"] = decisions.inspect(ws, data["topic"])
     return data
 
 
@@ -152,14 +157,26 @@ def location(ws, topic):
 def tasks(ws, topic, include_done):
     if topic:
         paths = [location(ws, topic)]
-    elif ws.plans.is_dir():
-        paths = [safe(safe(p) / "PROGRESS.md") for p in sorted(ws.plans.iterdir())
-                 if p.is_dir() and (p / "PROGRESS.md").is_file()]
     else:
-        return []
+        plans = {safe(p).name for p in ws.plans.iterdir()
+                 if p.is_dir() and (p / "PROGRESS.md").is_file()} if ws.plans.is_dir() else set()
+        prd = safe(ws.docs / "prd")
+        drafts = set()
+        if prd.is_dir():
+            drafts = {safe(p).name for p in prd.iterdir() if p.is_dir() and p.name not in plans
+                      and any(safe(p / f).is_file() for f in ("OVERVIEW.md", "TECH.md"))}
+            if drafts:
+                drafts -= decisions.baseline_topics(prd)
+        paths = [location(ws, key) for key in sorted(plans | drafts)]
     result = []
     for path in paths:
-        info = summary(ws, path, path.read_text(encoding="utf-8"))
+        if path.is_file():
+            info = summary(ws, path, path.read_text(encoding="utf-8"))
+        else:
+            review = decisions.inspect(ws, path.parent.name)
+            state = "ready_to_start" if review["documents"]["ready"] else "awaiting_review"
+            info = {"topic": path.parent.name, "path": review["path"], "decisions": review,
+                    "state": state, "next": None, "steps": {}}
         if include_done or topic or info["state"] != "done":
             result.append(info)
     return result
@@ -182,6 +199,7 @@ def update(ws, args):
         for key in args.step:
             data += row(name(key), "add", key)
         result = summary(ws, path, data)
+        documents.require(result["decisions"]["documents"])
         path.parent.mkdir(exist_ok=True, parents=True)
         with locked(path.parent):
             if path.exists():
@@ -194,6 +212,8 @@ def update(ws, args):
         return decisions.record(ws, args)
     with locked(path.parent):
         before = path.read_text(encoding="utf-8")
+        if recording and not before.startswith(HEADER) and summary(ws, path, before)["state"] == "legacy":
+            return decisions.record(ws, args)
         state = replay(before, ws.branch)
         if state["branch"] and state["branch"] != ws.branch:
             raise ValueError(f"任务属于分支 {state['branch']}，请核对工作树")
@@ -201,13 +221,16 @@ def update(ws, args):
             if state["state"] == "done":
                 raise ValueError("任务已结束，请核对是否需要 reopen 或新建需求")
             return decisions.record(ws, args, state["goal"], state["fix"])
+        if args.command == "finish" or args.event not in ("note", "blocked", "fail", "reopen"):
+            review = decisions.inspect(ws, args.topic, state["fix"])
+            documents.require(review["documents"])
         if args.command == "finish" or args.event == "review":
             check_files(ws, state)
             for key, step in state["steps"].items():
                 if step.get("changed") and (args.command == "finish" or key == args.step):
                     raise ValueError(f"{key} 的验证文件已变化，请 reopen 后复验 {step['changed']}")
         if args.command == "finish":
-            missing = decisions.inspect(ws, args.topic, state["fix"])["missing"]
+            missing = review["missing"]
             if missing:
                 raise ValueError(f"PRD 缺少 {', '.join(missing)}，请核对 decide、TECH.md 和缺陷 diagnose 记录")
             detail = f"回归 {clean(args.tests)} / 验收 {clean(args.acceptance)} / 文档 {clean(args.docs)}"

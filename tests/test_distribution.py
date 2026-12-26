@@ -99,6 +99,7 @@ class InstalledTest(ProjectTest):
 
     def test_updating_keeps_extensions_and_progress(self):
         self.installed_bb("init")
+        self.approve_documents("demo", runner=self.installed_bb)
         self.installed_bb("start", "demo", "--goal", "实现行号", "--step", "one")
         personal = self.codex.parent / ".bb-spec/packs/rust"
         project = self.project / ".bb-spec/packs/godot"
@@ -147,6 +148,7 @@ class InstalledTest(ProjectTest):
         self.git("add", "AGENTS.md", ".bb-spec.yaml", "src/calc.py")
         self.git("commit", "-qm", "initial")
         topic = "2026-12-22.install-check"
+        self.approve_documents(topic, self.installed_bb("worktree", topic)["root"], runner=self.installed_bb)
         response = self.installed_bb("start", topic, "--goal", "导出", "--step", "one", "--fix")
         tree = Path(response["root"])
         self.assertNotEqual(tree, self.project)
@@ -163,6 +165,7 @@ class InstalledTest(ProjectTest):
         self.plugin("add", PLUGIN_ID)
         task = self.installed_bb("status", topic)["tasks"][0]
         self.assertEqual(task["decisions"]["missing"], [])
+        self.assertTrue(task["decisions"]["documents"]["ready"])
         result = self.installed_bb("recall", "--file", "src/calc.py")["documents"][0]
         self.assertEqual(result["scope"], "other_worktree")
         self.assertIn("核对整月账单", json.dumps(result, ensure_ascii=False))

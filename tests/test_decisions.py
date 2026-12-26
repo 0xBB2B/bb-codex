@@ -10,7 +10,8 @@ DOC = ".bb-spec/docs/prd/" + TOPIC + "/"
 
 
 class DecisionTest(ProjectTest):
-    def start(self, *args):
+    def start(self, *args, base=".bb-spec"):
+        self.approve_documents(TOPIC, base=base)
         return self.bb("start", TOPIC, "--goal", "跨页导出", "--step", "one", *args)
 
     def record(self, owner, *args, **kwargs):
@@ -59,11 +60,11 @@ class DecisionTest(ProjectTest):
         self.record("user", "保留排序")
         self.record("agent", "复用查询")
         self.review()
-        with (self.project / DOC / "OVERVIEW.md").open("a") as doc:
-            doc.write("\n## 确认事项\n\n"
-                      "| 日期 (UTC) | 编号 | 阶段 | 问题 | 选项与影响 | 替代 |\n"
-                      "|---|---|---|---|---|---|\n"
-                      "| 2026-12-23 | fields | contract | 手机号？ | 隐藏或脱敏 | — |\n")
+        overview = self.project / DOC / "OVERVIEW.md"
+        text = overview.read_text()
+        boundary = text.index("\n\n", text.index("| 日期 (UTC)", text.index("## 确认事项")))
+        overview.write_text(text[:boundary] + "\n| 2026-12-23 | fields | contract | 手机号？ | 隐藏或脱敏 | — |"
+                            + text[boundary:])
         self.assertIn("fields", self.finish(code=2))
 
     def test_new_choices_keep_the_previous_decision_and_reopen_only_the_question(self):
@@ -183,6 +184,8 @@ class DecisionTest(ProjectTest):
         path = self.project / DOC / "OVERVIEW.md"
         example = "# 需求\n\n## 示例\n\n~~~markdown\n" + path.read_text() + "\n~~~\n"
         path.write_text(example)
+        self.assertEqual(self.status()["documents"]["requirements"]["status"], "pending")
+        self.approve_documents(TOPIC)
         self.review()
         self.assertEqual(self.status()["missing"], ["user", "agent"])
         self.finish(code=2)
@@ -208,14 +211,16 @@ class DecisionTest(ProjectTest):
 
     def test_project_layout_symlinks_and_parallel_writers(self):
         self.file(".bb-spec.yaml", "base_dir: plans")
-        self.start()
+        self.start(base="plans")
         path = self.project / "plans/docs/prd" / TOPIC
-        path.mkdir(parents=True)
+        tech = (path / "TECH.md").read_bytes()
+        (path / "TECH.md").unlink()
         target = self.root / "outside"
         target.write_text("private")
         (path / "TECH.md").symlink_to(target)
         self.record("agent", "误写", "--tech", "技术细节", code=2)
         (path / "TECH.md").unlink()
+        (path / "TECH.md").write_bytes(tech)
         self.assertEqual(target.read_text(), "private")
         children = [subprocess.Popen([sys.executable, "-B", str(BB), "decide", TOPIC, "agent",
                                       f"决定{i}", "--source", "测试", "--why", "复用现有能力"],

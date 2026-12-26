@@ -42,17 +42,25 @@ def external_tasks(ws, topic=None):
         if tree == ws.root or branch.startswith(PREFIX) or not tree.is_dir():
             continue
         verify(ws.root, tree, branch or None)
-        directory = Workspace(tree).plans
-        if not directory.is_dir():
-            continue
-        for folder in [directory / topic] if topic else directory.iterdir():
-            progress = safe(safe(folder) / "PROGRESS.md")
-            if not progress.is_file():
+        target = Workspace(tree)
+        discovered = set()
+        for directory, source_dir, filenames in (
+            (target.plans, ws.plans, ("PROGRESS.md",)),
+            (safe(target.docs / "prd"), safe(ws.docs / "prd"), ("OVERVIEW.md", "TECH.md")),
+        ):
+            if not directory.is_dir():
                 continue
-            source = safe(safe(ws.plans / folder.name) / "PROGRESS.md")
-            if source.is_file() and source.read_bytes() == progress.read_bytes():
-                continue
-            result.setdefault(folder.name, []).append((tree, branch or None))
+            for folder in [directory / topic] if topic else directory.iterdir():
+                for filename in filenames:
+                    path = safe(safe(folder) / filename)
+                    if not path.is_file():
+                        continue
+                    source = safe(safe(source_dir / folder.name) / filename)
+                    if not source.is_file() or source.read_bytes() != path.read_bytes():
+                        discovered.add(folder.name)
+                        break
+        for key in sorted(discovered):
+            result.setdefault(key, []).append((tree, branch or None))
     return result
 
 

@@ -6,8 +6,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/bb-spec/scripts"))
-from bb_workspace import git
-from bb_worktree import kind
+import bb_decisions as decisions
+from bb_documents import is_document
+from bb_progress import tasks
+from bb_workspace import Workspace, discover, git
+from bb_worktree import PREFIX, kind
 from bb_git import main_branches
 
 DEPS = re.compile(
@@ -51,7 +54,7 @@ def commands(line):
 
 def patch_targets(line, cwd):
     for path in re.findall(r"(?m)^\s*\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$", line):
-        yield cwd / path.strip()
+        yield cwd / path.strip(), False
 
 
 def write_targets(line, cwd, depth=0):
@@ -69,27 +72,71 @@ def write_targets(line, cwd, depth=0):
                 yield from write_targets(args[1], cwd, depth + 1)
         for op, path in zip(words, args):
             if op in (">", ">>") and not path.startswith(("$", "&")):
-                yield cwd / path
+                yield cwd / path, False
         if program in ("tee", "touch", "mkdir", "rm", "mv"):
             for path in args:
                 if not path.startswith(("-", "$", ">")):
-                    yield cwd / path
+                    yield cwd / path, program == "mkdir"
         elif args and (program == "cp" or (program == "sed" and any(a.startswith("-i") for a in args))):
-            yield cwd / args[-1]
+            yield cwd / args[-1], False
 
 
-def touches_primary(paths):
-    checked = set()
-    for raw in paths:
+def review_denial(ws, topic, targets):
+    paths = decisions.files(ws, topic)
+    review, other = [], []
+    for path, mkdir in targets:
+        if path in paths or (mkdir and path in paths[0].parents):
+            review.append(path)
+        else:
+            other.append(path)
+    if not other:
+        return
+    if review:
+        return "审阅材料与开发文件请分开修改，先核对 OVERVIEW.md 和 TECH.md 的当前批准。"
+    # 尚未进入开发的独立文档整理不需要开工审阅。
+    if (not any(p.exists() for p in paths) and not (ws.plans / topic / "PROGRESS.md").exists()
+            and all(is_document(p) and ws.docs not in p.parents for p in other)):
+        return
+    docs = decisions.inspect(ws, topic)["documents"]
+    if not docs["ready"]:
+        return "开发前须展示 OVERVIEW.md 和 TECH.md，由用户确认两份现行正文。请用 status 核对待审文档。"
+
+
+def write_denial(targets):
+    """逐个目标检查原目录，再按实际工作区核对审阅。只返回固定文本。"""
+    folders, groups = {}, {}
+    for raw, mkdir in targets:
         path = raw.resolve()
         folder = next(p for p in (path, *path.parents) if p.is_dir())
-        if folder in checked or not enabled(folder):
-            continue
-        checked.add(folder)
-        repo = git(folder, "rev-parse", "--show-toplevel")
-        if repo and kind(repo) == "primary":
-            return True
-    return False
+        if folder not in folders:
+            repo = git(folder, "rev-parse", "--show-toplevel")
+            if not enabled(folder):
+                branch = git(repo, "symbolic-ref", "--short", "-q", "HEAD") if repo else None
+                if not branch or not branch.startswith(PREFIX) or kind(repo) != "linked":
+                    continue
+            if repo and kind(repo) == "primary":
+                return ("目标在 BB-Spec 项目的原目录。先运行技能的 worktree 主题命令，"
+                        "核对独立工作树和分支，再用返回的 root 指定工作目录和补丁路径。")
+            folders[folder] = discover(Path(repo) if repo else folder), repo
+        groups.setdefault(folders[folder], []).append((path, mkdir))
+    for (root, repo), targets in groups.items():
+        ws = Workspace(root)
+        branch = git(repo, "symbolic-ref", "--short", "-q", "HEAD") if repo else None
+        if branch and branch.startswith(PREFIX):
+            topics = [branch[len(PREFIX):]]
+        else:
+            # 自建工作树可能还没有主题分支。即使草稿格式损坏也要允许修正审阅材料。
+            prd = ws.docs / "prd"
+            if all((mkdir and (path == prd or path in prd.parents or path.parent == prd)) or
+                   (path.parent.parent == prd and path.name in ("OVERVIEW.md", "TECH.md"))
+                   for path, mkdir in targets):
+                continue
+            topics = [t["topic"] for t in tasks(ws, None, False)
+                      if t["state"] != "other-branch"]
+        for topic in topics:
+            reason = review_denial(ws, topic, targets)
+            if reason:
+                return reason
 
 
 def git_commands(line, cwd, depth=0):
@@ -284,14 +331,20 @@ def main(payload):
     if event == "SessionStart" and enabled(cwd):
         output(event, "本项目使用 $bb-spec:bb-spec。只读提问保持只读。先用 status 和 recall 核对工作树、历史决定和根因。"
                       "在写代码、PRD、计划或测试前用 worktree 确认独立目录，后续操作指定返回的 root。"
+                      "新项目、迭代、修复和重构先列出 OVERVIEW.md 与 TECH.md 的两个链接和版本，"
+                      "用 Codex 选项逐份确认。两份当前正文均获用户批准后才做计划、原型、测试和实现。"
+                      "恢复时核对 decisions.documents，变化的文档须重审。"
                       "有待定取舍用 Codex 提问工具。及时用 decide 区分用户与 Agent 决策，修复用 diagnose，核对证据后 finish。"
                       "只通过 GitHub PR 或 GitLab MR 合回，禁止本地合主线再推送。合并须明确授权，"
                       "用 pr-check 核实当前提交的 CI 和独立审核，平台合并后再核验远端。")
     elif event == "PreToolUse" and tool in ("Bash", "apply_patch") and isinstance(line, str):
         targets = patch_targets(line, cwd) if tool == "apply_patch" else write_targets(line, cwd)
-        if touches_primary(targets):
-            output(event, "目标在 BB-Spec 项目的原目录。先运行技能的 worktree 主题命令，"
-                          "核对独立工作树和分支，再用返回的 root 指定工作目录和补丁路径。", True)
+        try:
+            reason = write_denial(targets)
+        except (OSError, ValueError, RuntimeError):
+            reason = "无法核对写入目录或文档批准，请检查工作树、OVERVIEW.md 和 TECH.md。"
+        if reason:
+            output(event, reason, True)
         elif tool == "Bash":
             guard_git(event, line, cwd)
     elif event == "PostToolUse" and tool == "apply_patch" and enabled(cwd) and isinstance(line, str):

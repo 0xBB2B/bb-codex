@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 from bb_git import names, required, requirements
-from bb_decisions import pending, prose
+from bb_decisions import inspect
 from bb_progress import HEADER, replay
 from bb_records import clean
 from bb_workspace import Workspace, checkouts, git, inside, safe
@@ -139,7 +139,7 @@ def scan(ws, scope, args, term, tags, seen, warnings):
         if not overview.is_file():
             continue
         topic = folder.name
-        hits, reasons, feature, questions = [], [], False, {}
+        hits, reasons, feature, questions, documents = [], [], False, {}, None
         for path in sorted(folder.glob("*.md")):
             if path.is_symlink() or not path.is_file():
                 continue
@@ -149,7 +149,8 @@ def scan(ws, scope, args, term, tags, seen, warnings):
                               if line.startswith("features:"))
                 if "## 确认事项" in text:
                     try:
-                        questions = pending(prose(text))
+                        info = inspect(ws, topic)
+                        questions, documents = info["pending"], info["documents"]
                     except ValueError as error:
                         warnings.append(f"{topic} 确认事项无法核对，{error}")
             found, context = excerpts(path, text, term)
@@ -171,13 +172,14 @@ def scan(ws, scope, args, term, tags, seen, warnings):
         evidence = hits[:4]
         evidence.extend(item for item in list(samples.values())[:6] if item not in evidence)
         evidence.extend(item for item in reasons if len(evidence) < 10 and item not in evidence)
-        identity = (topic, str(evidence), str(questions))
+        revisions = tuple(documents[k]["revision"] for k in ("requirements", "stack")) if documents else ()
+        identity = (topic, str(evidence), str(questions), revisions)
         if identity in seen:
             continue
         seen.add(identity)
         rank = 0 if topic in tags or feature or term == topic.casefold() else (1 if match else 2)
         yield rank, {"topic": topic, "path": str(overview), "scope": scope, "branch": ws.branch,
-                     "evidence": evidence, "pending": questions}
+                     "evidence": evidence, "pending": questions, "documents": documents}
 
 
 def recall(ws, args):

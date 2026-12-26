@@ -14,6 +14,7 @@ class ProgressTest(ProjectTest):
         self.progress = self.project / ".bb-spec/docs/plan" / TOPIC / "PROGRESS.md"
 
     def start(self, *steps):
+        self.approve_documents(TOPIC)
         return self.bb("start", TOPIC, "--goal", "导出表格 | 只读", *(
             arg for step in steps for arg in ("--step", step)))
 
@@ -132,7 +133,8 @@ class ProgressTest(ProjectTest):
         self.git("init", "-q", "-b", "feat/a")
         self.bb("start", TOPIC, "--goal", "尚无首次提交", "--step", "one", code=2)
         self.git("commit", "--allow-empty", "-qm", "initial")
-        self.project = Path(self.start("01-api")["root"])
+        self.project = Path(self.bb("worktree", TOPIC)["root"])
+        self.start("01-api")
         self.git("switch", "-qc", "feat/b")
         self.assertEqual(self.status()["state"], "other-branch")
         self.mark("red", code=2)

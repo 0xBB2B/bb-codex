@@ -37,6 +37,22 @@ class ProjectTest(unittest.TestCase):
             return out
         return json.loads(out)
 
+    def approve_documents(self, topic, cwd=None, *, runner=None, base=".bb-spec"):
+        root = Path(cwd or self.project)
+        folder = root / base / "docs/prd" / topic
+        folder.mkdir(parents=True, exist_ok=True)
+        for filename, body in (("OVERVIEW.md", "R1 保持列表顺序。"), ("TECH.md", "T1 复用当前查询。")):
+            path = folder / filename
+            text = path.read_text(encoding="utf-8") if path.is_file() else ""
+            path.write_text(text.rstrip("\n") + "\n\n" + body + "\n", encoding="utf-8")
+        command = runner or self.bb
+        for stage, key in (("prd-review", "r1"), ("tech-review", "t1")):
+            command("--root", root, "ask", topic, key, "--stage", stage, "--question", "通过本版吗？",
+                    "--options", "通过、修改、暂缓")
+            result = command("--root", root, "decide", topic, "user", "通过本版", "--why", "满足目标",
+                             "--source", "测试选项答复", "--resolves", key, "--verdict", "approve")
+        self.assertTrue(result["documents"]["ready"])
+
     def file(self, relative, content=""):
         path = self.project / relative
         path.parent.mkdir(parents=True, exist_ok=True)
