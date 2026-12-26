@@ -1,6 +1,6 @@
 # 迁移范围与实测记录
 
-适用于 `bb-spec@0xbb` 1.2.1 源码。源规范来自 [0xBB2B/bb-spec 16.4.0](https://github.com/0xBB2B/bb-spec/tree/19a8ec7c98e1169c1010be6fdeaf4680880f6855)。入口和安装步骤见 [README](../README.md)。
+适用于 `bb-spec@0xbb` 1.3.0 源码。源规范来自 [0xBB2B/bb-spec 16.4.0](https://github.com/0xBB2B/bb-spec/tree/19a8ec7c98e1169c1010be6fdeaf4680880f6855)。入口和安装步骤见 [README](../README.md)。
 
 ## 接手既有项目
 
@@ -36,6 +36,12 @@ python3 -B -m unittest discover -s tests -v
 - 安装测试使用本机 Codex CLI 注册本地市场，安装插件，通过 `app-server` 查询技能和钩子，再从安装目录执行规则选择。模拟事件使用安装目录中的钩子命令。另测可选角色配置、重装和卸载时能否保留个人与项目规则以及任务进度。未装 Codex CLI 时跳过这些测试。
 - [平台检查](../plugins/bb-spec/skills/bb-spec/references/platform.md)的 `pr-status` 只离线读 JSON。`pr-check` 和 `verify-merge` 通过用户已经认证的 CLI 查询平台。测试以模拟 API 和真实临时 Git 分支覆盖成功、失败、未知、身份不符、提交过期、漏标需求和基线不可达。
 - Node.js 对原型脚本做语法检查。未装 Node.js 时该项跳过。查看末尾的跳过计数后再判断覆盖范围。
+
+## 1.3.0 的开工确认
+
+- [两份 Markdown 的审阅与恢复](../plugins/bb-spec/skills/bb-spec/references/document-review.md)使用 `ask --stage prd-review|tech-review` 和 `decide user --resolves 编号 --verdict approve|revise|defer`。脚本先检查两份文档是否有正文，按主题和文件分别识别版本。主会话负责向用户展示文件、核对真实意图和来源。
+- 旧版可以读取确认事项，执行新版检查需要升级插件。调用新版 `start` 的脚本需先登记两份批准。旧任务保留进度，按原始答复逐项补登记，无法证明批准时重新展示待审文档。`status 主题` 在没有进度表时也能返回 `decisions.documents`。未通过会阻止开工、推进、完工与开发交付预检。
+- 专项用例覆盖部分批准、退回、暂缓、旧版本答复、复制到另一主题、手动编辑、追加追溯、恢复任务和插件重装。钩子测试用模拟的客户端事件核对已识别的目标，覆盖独立工作树和自定义文档路径。外部编辑器、未信任钩子或未上报的操作仍须由主会话核对。
 
 ## 1.2.1 的 GitHub 建仓设置
 

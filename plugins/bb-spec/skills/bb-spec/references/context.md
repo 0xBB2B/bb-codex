@@ -30,9 +30,10 @@ bb ask 2026-12-22.export phone --stage contract --question '导出的手机号�
 bb decide 2026-12-22.export user '只留末四位' --resolves phone --why '需要核对订单' --source '用户采纳脱敏选项' --against '完全隐藏无法核对' --tech 'phone 为可空字符串。只输出末四位，缺失时留空'
 ```
 
-- 阶段用 `requirement`（产品取舍）、`interaction`（操作）、`technology`（技术）、`algorithm`（关键算法）、`contract`（字段与契约）、`delivery`（交付）。技术、算法、契约答复都要带 `--tech`。完整定义原文放 TECH，命令只存摘要和出处。
+- [开工确认](document-review.md)分别用 `prd-review`、`tech-review` 绑定两份文档的正文。收到真实答复时，`decide user` 指定 `--resolves` 和 `--verdict`。核对 `decisions.documents.ready`，不能只看 `pending`。
+- 普通问题的阶段用 `requirement`（产品取舍）、`interaction`（操作）、`technology`（技术）、`algorithm`（关键算法）、`contract`（字段与契约）、`delivery`（交付）。技术、算法、契约答复都要带 `--tech`。完整定义原文放 TECH，命令只存摘要和出处。
 - `status 主题` 的 `decisions.pending` 和 `recall` 结果中的 `pending` 列出仍待答复的问题。只有真实用户决定能消除对应待办。用户明确委托选型时，先记授权范围，再用 `agent` 记实际选型与代价。Agent 的建议、超时、无新增或进度备注无法替代答复。
-- 用户改选时用新编号和 `ask … --supersedes 旧编号` 标明同一阶段的新问题。新项仍需答复。若已直接给出改选，立即登记答复，不重复问。记录变化原因和影响，`reopen` 受影响步骤。已合并的历史只在新主题内引用。
+- 用户改选时用新编号和 `ask … --supersedes 旧编号` 标明同一阶段的新问题。新项仍需答复。普通取舍已明确改选就登记答复。涉及正文变化时给用户看修订稿，重新确认受影响的文档。记录变化原因和影响，`reopen` 受影响步骤。已合并的历史只在新主题内引用。
 
 ## 决策落在哪里
 
@@ -46,11 +47,11 @@ bb decide 2026-12-22.export agent '复用列表的权限和排序' --why '防止
 - 用户明确指定或实际采纳的建议记 `user`。用户将选型权交给 Agent 时，选择本身归 `agent`。技术、范围、边界、替代方案、异常处理等影响后续维护的自主判断都要保留。琐碎编辑不逐条记。
 - 写清选择、当时原因、来源和被否决的方案。用户没给个人理由就写“用户未说明理由”，可核实的约束另记来源。新选择替代旧决定时新增一条，注明原主题与被替代内容。不能改写已合并 PRD。实际技术定义和完整代码块放进 TECH.md，保留链接锚点。
 - 确实无某一方新增决策时才允许 `bb decide 主题 user --none --why '本次只恢复既有约定' --source '旧需求及本次委托范围'`，Agent 同理。不能把待答问题记作“无”，也不能拿推荐项冒充答复。
-- 答复、方向调整或关键判断产生后马上记，恢复时核对原文。`status 主题` 展示 `decisions.missing`，`finish` 核对两类记录、未决编号、引用的技术明细和修复任务的根因。工具只检查文件中的记录，仍要逐条对照真实输入。旧版非结构化文档只读追溯，新主题沿用原文档树。
+- 答复、方向调整或关键判断产生后马上记，恢复时核对原文。`status 主题` 展示 `decisions.missing`，`finish` 核对两类记录、未决编号、引用的技术明细和修复任务的根因。两份文档的批准单独核对，`user` 计数只含其他用户决策。工具只检查文件中的记录，仍要逐条对照真实输入。旧版非结构化文档只读追溯，新主题沿用原文档树。
 
 ## 修复时保留缺陷的来龙去脉
 
-调用 `bb start 主题 --fix --goal … --step …`。若修的是当前工作树内尚未交付的需求，沿用其任务并补记复盘。修已合并行为时用新的修复主题关联原需求，保留原文。无需编造产品变更。
+当两份文档均获用户批准后，调用 `bb start 主题 --fix --goal … --step …`。若修的是当前工作树内尚未交付的需求，沿用其任务并补记复盘。修已合并行为时用新的修复主题关联原需求，保留原文。无需编造产品变更。
 
 ```sh
 bb diagnose 2026-12-22.export-fix --symptom '筛选三条只导出前两条' --cause '误将预览分页上限用于完整导出，原测试仅有一页' --fix '沿用筛选与权限，遍历到末页' --proof 'test_export_pages 修复前 2 条，修复后 3 条且顺序一致' --file src/export.py --file tests/test_export.py --origin '原需求 2026-12-01.export，核对过引入分页的提交'

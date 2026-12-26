@@ -12,6 +12,7 @@ from bb_workspace import Workspace
 from bb_rules import Catalog
 from bb_progress import EVENTS, tasks, update, validate_start
 from bb_decisions import STAGES
+from bb_documents import VERDICTS
 from bb_git import pr_status, quiz_diff, trace
 from bb_delivery import preflight
 from bb_review import inspect_request
@@ -60,6 +61,7 @@ def parser():
     decide.add_argument("--against", help="未选方案与否决原因")
     decide.add_argument("--tech", help="写入 TECH.md 的技术依据和细节")
     decide.add_argument("--resolves", help="本次用户答复对应的待确认项编号")
+    decide.add_argument("--verdict", choices=VERDICTS, help="文档审阅的明确答复，通过、修改或暂缓")
     diagnose = commands.add_parser("diagnose", help="记录缺陷的发生条件、根因和回归证据")
     diagnose.add_argument("topic")
     for field in ("symptom", "cause", "fix", "proof", "origin"):

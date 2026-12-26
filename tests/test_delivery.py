@@ -29,6 +29,7 @@ class DeliveryTest(ProjectTest):
         self.git("commit", "-qm", "baseline")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         self.tree = Path(self.bb("worktree", TOPIC, "--base", "origin/main")["root"])
+        self.approve_documents(TOPIC, self.tree)
         self.bb("decide", TOPIC, "user", "全部导出", "--why", "避免漏单", "--source", "用户指定",
                 cwd=self.tree)
         self.bb("decide", TOPIC, "agent", "使用游标", "--why", "顺序稳定", "--source", "现有列表",
@@ -93,6 +94,15 @@ class DeliveryTest(ProjectTest):
         self.git("commit", "--amend", "-qm", "文档\n\n只修标题错字\n\nRequirement: none", cwd=self.tree)
         self.assertEqual(self.check()["requirements"], [TOPIC])
 
+    def test_code_with_a_new_prd_cannot_bypass_review_by_omitting_progress(self):
+        folder = self.tree / ".bb-spec/docs/prd" / TOPIC
+        (folder / "OVERVIEW.md").write_text("R1 导出权限内的订单。")
+        self.commit(TOPIC)
+        self.assertEqual(self.check()["preflight"], "passed")  # 只整理文档
+        (self.tree / "export.py").write_text("print('new code')")
+        self.commit(TOPIC)
+        self.assertIn("OVERVIEW.md", self.check(code=2))
+
     def test_changes_after_finish_require_fresh_evidence(self):
         self.bb("start", TOPIC, "--goal", "导出", "--step", "unit", cwd=self.tree)
         (self.tree / "service.py").write_text("verified = True")
@@ -102,6 +112,12 @@ class DeliveryTest(ProjectTest):
         self.bb("finish", TOPIC, "--tests", "unit", "--acceptance", "ok", "--docs", "ok", cwd=self.tree)
         self.commit(TOPIC)
         self.assertEqual(self.check()["preflight"], "passed")
+        stack = self.tree / ".bb-spec/docs/prd" / TOPIC / "TECH.md"
+        original = stack.read_text()
+        stack.write_text(original + "改用数据库流式查询。")
+        self.commit(TOPIC)
+        self.assertIn("TECH.md", self.check(code=2))
+        stack.write_text(original)
         (self.tree / "service.py").write_text("verified = False")
         self.commit(TOPIC)
         self.assertIn("reopen", self.check(code=2))

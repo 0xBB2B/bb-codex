@@ -5,7 +5,8 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from bb_git import required
+import bb_documents as documents
+from bb_git import names, required
 from bb_records import clean, locked, name, save
 from bb_workspace import checkouts, git, inside, safe
 
@@ -14,7 +15,7 @@ DECISION = "| 日期 (UTC) | 选择 | 理由 | 来源 | 未选方案及理由 | 
 DIAGNOSIS = "| 日期 (UTC) | 现象 | 根因 | 修复 | 回归证据 | 涉及文件 | 关联需求或提交 |"
 QUESTION = "| 日期 (UTC) | 编号 | 阶段 | 问题 | 选项与影响 | 替代 |"
 TECH_STAGES = ("technology", "algorithm", "contract")
-STAGES = ("requirement", "interaction", *TECH_STAGES, "delivery")
+STAGES = ("requirement", "interaction", *TECH_STAGES, "delivery", *documents.STAGES)
 
 
 def files(ws, topic):
@@ -22,21 +23,25 @@ def files(ws, topic):
     return safe(folder / "OVERVIEW.md"), safe(folder / "TECH.md")
 
 
-def editable(ws, folder):
+def baseline_topics(directory):
     # 优先检查文档仓库的默认分支，兼容无远端和自定义默认分支的仓库。
-    parent = next(p for p in (folder, *folder.parents) if p.is_dir())
+    parent = next(p for p in (directory, *directory.parents) if p.is_dir())
     repo = git(parent, "rev-parse", "--show-toplevel")
     if not repo:
-        return
+        return set()
     root = Path(repo)
     primary, _ = next(checkouts(repo), (root, None))
     refs = ["refs/remotes/origin/HEAD", "refs/heads/main", "refs/heads/master",
             git(primary, "symbolic-ref", "-q", "HEAD")]
-    path = folder.relative_to(root).as_posix()
+    path = directory.relative_to(root).as_posix()
+    topics = set()
     for ref in dict.fromkeys(filter(None, refs)):
         commit = git(repo, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}")
-        if commit and required(repo, "ls-tree", "-z", commit, "--", ":(literal)" + path):
-            raise ValueError(f"基线已有需求 {folder.name}，保留历史，用新主题关联原需求")
+        if commit:
+            entries = required(repo, "ls-tree", "-d", "--name-only", "-z", commit, "--",
+                               ":(literal)" + path + "/")
+            topics.update(Path(entry).name for entry in names(entries))
+    return topics
 
 
 def prose(text):
@@ -97,18 +102,23 @@ def table(text, owner):
     return rows, area, heading, header
 
 
-def pending(text):
+def ledger(text):
     """问题只追加，用户决策引用问题编号。改选时另开编号，保留旧问答。"""
-    questions, replaced, answered = {}, set(), set()
+    questions, replaced, answered, latest = {}, set(), {}, {}
     for _, key, stage, question, options, old in table(text, "question")[0]:
         if name(key) in questions or stage not in STAGES:
             raise ValueError(f"确认项编号重复或阶段无效 {key}")
+        item = documents.parse_question(stage, html.unescape(question))
+        stage = item["stage"]
         if old != "—":
             if old not in questions or old in replaced or questions[old]["stage"] != stage:
                 raise ValueError(f"无法确认 {key} 的替代关系，请核对 {old}")
             replaced.add(old)
-        questions[key] = {"stage": stage, "question": html.unescape(question),
-                          "options": html.unescape(options), "supersedes": None if old == "—" else old}
+        questions[key] = {**item, "options": html.unescape(options), "supersedes": None if old == "—" else old}
+        if stage in documents.STAGES:
+            if latest.get(stage) != questions[key]["supersedes"]:
+                raise ValueError(f"文档确认 {key} 须接续同一份文档的最近一次提问")
+            latest[stage] = key
     for row in table(text, "user")[0]:
         match = re.match(r"^〔答复 ([\w.-]+)〕 ", row[3])
         if not match:
@@ -119,8 +129,50 @@ def pending(text):
         if questions[key]["stage"] in TECH_STAGES and not re.fullmatch(
                 r"\[详见\]\(TECH.md#bb-[0-9a-f]+\)", row[-1]):
             raise ValueError(f"确认项 {key} 需要 --tech 把技术选择和依据写进 TECH.md")
-        answered.add(key)
-    return {key: item for key, item in questions.items() if key not in replaced and key not in answered}
+        answered[key] = None
+        if questions[key]["stage"] in documents.STAGES:
+            answered[key] = documents.parse_answer(questions[key], row[3][match.end():])
+    pending = {k: v for k, v in questions.items() if k not in replaced and k not in answered}
+    return questions, answered, pending
+
+
+def requirement_body(raw, visible):
+    """只去掉本工具维护的标题和表格。正文、围栏示例和表格后的补充仍参与版本核对。"""
+    spans = [m.span() for m in re.finditer(
+        r"(?m)^(?:## (?:决策记录|确认事项|缺陷复盘)|### (?:用户决策|Agent 决策))[ \t]*\n?", visible)]
+    for owner in (*OWNERS, "diagnosis", "question"):
+        rows, area, _, header = table(visible, owner)
+        if not area:
+            continue
+        start, end = area
+        match = re.compile("^" + re.escape(header) + "$", re.M).search(visible, start, end)
+        if match:
+            lines = visible[match.start():end].splitlines(keepends=True)
+            spans.append((match.start(), match.start() + sum(map(len, lines[:len(rows) + 2]))))
+    for start, end in sorted(spans, reverse=True):
+        raw = raw[:start].rstrip("\n") + "\n\n" + raw[end:].lstrip("\n")
+    return raw.strip("\n")
+
+
+def tech_key(owner, values, detail):
+    return "bb-" + hashlib.sha256("\0".join([owner, *values, detail]).encode()).hexdigest()[:16]
+
+
+def stack_body(raw, records):
+    """只有与决策表一致的完整追溯块免于重审，手改技术说明仍会引起版本变化。"""
+    visible = prose(raw)
+    blocks = re.finditer(r'(?m)^<a id="(bb-[0-9a-f]{16})"></a>\n## (.+)\n\n(.+)\n\n(.+)$', visible)
+    spans = []
+    for match in blocks:
+        if match[1] not in records:
+            continue
+        owner, values = records[match[1]]
+        if (match[2] == values[0] and match[3] == f"{OWNERS[owner]} · {values[2]}"
+                and tech_key(owner, values, match[4]) == match[1]):
+            spans.append(match.span())
+    for start, end in reversed(spans):
+        raw = raw[:start] + raw[end:]
+    return raw.strip("\n")
 
 
 def insert(text, owner, values):
@@ -161,23 +213,29 @@ def insert(text, owner, values):
 
 def inspect(ws, topic, fix=False):
     path, tech = files(ws, topic)
-    text = prose(path.read_text(encoding="utf-8")) if path.is_file() else ""
-    result = {"path": str(path), "missing": []}
+    raw = path.read_text(encoding="utf-8") if path.is_file() else ""
+    text = prose(raw)
+    questions, answered, pending = ledger(text)
+    records = {}
+    result = {"path": str(path), "missing": [], "pending": pending}
     details = tech.read_text(encoding="utf-8") if tech.is_file() else ""
     for owner in OWNERS:
         rows = table(text, owner)[0]
-        result[owner] = len(rows)
-        if not rows:
+        # 文档批准独立核对，不能代替对本次业务决策的梳理。
+        result[owner] = len(rows) - (sum(v is not None for v in answered.values()) if owner == "user" else 0)
+        if not result[owner]:
             result["missing"].append(owner)
         for row in rows:
             link = re.fullmatch(r"\[详见\]\(TECH.md#(bb-[0-9a-f]+)\)", row[-1])
-            if link and f'<a id="{link[1]}"></a>' not in details:
-                result["missing"].append("TECH.md")
-                break
+            if link:
+                records[link[1]] = owner, row[1:-1]
+                if f'<a id="{link[1]}"></a>' not in details and "TECH.md" not in result["missing"]:
+                    result["missing"].append("TECH.md")
     result["diagnoses"] = len(table(text, "diagnosis")[0])
     if fix and not result["diagnoses"]:
         result["missing"].append("diagnose")
-    result["pending"] = pending(text)
+    result["documents"] = documents.status(
+        topic, (path, tech), (requirement_body(raw, text), stack_body(details, records)), questions, answered)
     result["missing"].extend("待确认 " + key for key in result["pending"])
     return result
 
@@ -188,7 +246,8 @@ def cell(value):
 
 def record(ws, args, goal=None, fix=False):
     path, tech = files(ws, args.topic)
-    editable(ws, path.parent)
+    if args.topic in baseline_topics(path.parent.parent):
+        raise ValueError(f"基线已有需求 {args.topic}，保留历史，用新主题关联原需求")
     detail = None
     if args.command == "ask":
         owner = "question"
@@ -205,13 +264,11 @@ def record(ws, args, goal=None, fix=False):
         if args.resolves:
             if args.none or owner != "user":
                 raise ValueError("只有明确的用户答复才能解决待确认项")
-            values[2] = f"〔答复 {name(args.resolves)}〕 " + values[2]
+            name(args.resolves)
+        elif args.verdict:
+            raise ValueError("--verdict 需要对应的 --resolves 文档确认编号")
         if args.tech:
             detail = cell(args.tech)
-            key = "bb-" + hashlib.sha256("\0".join([owner, *values, detail]).encode()).hexdigest()[:16]
-            values.append(f"[详见](TECH.md#{key})")
-        else:
-            values.append("—")
     else:
         owner = "diagnosis"
         for item in args.file:
@@ -221,11 +278,22 @@ def record(ws, args, goal=None, fix=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     with locked(path.parent):
         before = path.read_text(encoding="utf-8") if path.exists() else f"# {cell(goal or args.topic)}\n"
+        if owner == "question":
+            if args.stage in documents.STAGES:
+                documents.bind(args, values, inspect(ws, args.topic))
+            elif documents.REVISION.fullmatch(values[2]):
+                raise ValueError("文档版本由审阅阶段自动登记")
+        if owner in OWNERS:
+            if args.resolves:
+                documents.bind(args, values, inspect(ws, args.topic))
+                values[2] = f"〔答复 {args.resolves}〕 " + values[2]
+            if detail:
+                key = tech_key(owner, values, detail)
+                values.append(f"[详见](TECH.md#{key})")
+            else:
+                values.append("—")
         text = insert(before, owner, values)
-        if owner == "question" or (owner == "user" and args.resolves):
-            if owner == "user" and text != before and args.resolves not in pending(prose(before)):
-                raise ValueError(f"没有待确认项 {args.resolves}，改选时请用 ask --supersedes 另记问题")
-            pending(prose(text))
+        ledger(prose(text))
         if detail:
             body = tech.read_text(encoding="utf-8") if tech.exists() else "# 技术决策\n"
             anchor = f'<a id="{key}"></a>'

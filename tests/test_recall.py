@@ -68,6 +68,7 @@ class RecallTest(ProjectTest):
     def test_an_unmerged_worktree_is_a_separate_source(self):
         task = "2026-12-22.export-all"
         tree = Path(self.bb("worktree", task)["root"])
+        self.approve_documents(task, tree)
         self.bb("start", task, "--goal", "新增批量发票", "--step", "one", cwd=tree)
         self.bb("decide", task, "user", "批量发票只显示尾号", "--why", "保护买家隐私",
                 "--source", "用户指定", cwd=tree)

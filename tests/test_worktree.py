@@ -33,6 +33,7 @@ class WorktreeTest(ProjectTest):
         self.assertEqual(self.git("rev-parse", "HEAD", cwd=tree), self.base)
         self.assertEqual((tree / "app.txt").read_text(), "baseline")
         self.assertFalse((tree / ".env").exists())
+        self.approve_documents(TOPIC, tree)
         (tree / "app.txt").write_text("本任务进行中")
         self.bb("start", TOPIC, "--goal", "运费", "--step", "one", cwd=tree)
         for cwd in (self.project, tree):
@@ -51,6 +52,10 @@ class WorktreeTest(ProjectTest):
 
     def test_start_in_primary_places_progress_in_real_worktree(self):
         self.git("switch", "-qc", "feature")
+        self.assertIn("TECH.md", self.bb("start", TOPIC, "--goal", "测试", "--step", "one", code=2))
+        tree = Path(self.bb("status", TOPIC)["root"])
+        self.assertFalse((tree / ".bb-spec/docs/plan").exists())
+        self.approve_documents(TOPIC, tree)
         output = self.bb("start", TOPIC, "--goal", "测试", "--step", "one")
         tree = Path(output["root"])
         self.assertNotEqual(self.project, tree)
@@ -69,6 +74,7 @@ class WorktreeTest(ProjectTest):
         self.git("switch", "-qc", "feature")
         self.source.write_text("其他需求")
         self.git("commit", "-qam", "另一功能")
+        self.approve_documents(TOPIC, self.bb("worktree", TOPIC)["root"])
         task = self.bb("start", TOPIC, "--goal", "独立修复", "--step", "one")
         self.assertEqual(self.git("rev-parse", "HEAD", cwd=task["root"]), self.base)
         own = self.bb("worktree", "other", "--base", "HEAD")
@@ -120,6 +126,9 @@ class WorktreeTest(ProjectTest):
         self.assertFalse(result["created"])
         self.assertEqual(result["root"], str(existing))
         self.assertEqual(self.git("worktree", "list", "--porcelain"), before)
+        self.approve_documents(TOPIC, existing)
+        self.assertEqual(self.bb("status", TOPIC)["root"], str(existing))
+        self.assertEqual(self.bb("status", TOPIC)["tasks"][0]["state"], "ready_to_start")
         self.bb("start", TOPIC, "--goal", "续作", "--step", "one", cwd=existing)
         self.assertEqual(self.bb("status")["worktree"]["tasks"][TOPIC], str(existing))
         self.assertEqual(self.bb("status", TOPIC)["root"], str(existing))

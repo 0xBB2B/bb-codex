@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "bb-spec",
-  "version": "1.2.1",
-  "description": "按规范在独立工作树开发，用选项确认关键取舍，追溯决策和缺陷根因。通过 GitHub PR 或 GitLab MR 核对 CI 与独立审核，支持持续任务和自定义规范包。",
+  "version": "1.3.0",
+  "description": "在独立工作树列出需求和技术栈两份文档，用户确认后按规范开发，追溯决策和缺陷根因。通过 GitHub PR 或 GitLab MR 核对 CI 与独立审核，支持持续任务和自定义规范包。",
   "author": {
     "name": "BB"
   },
@@ -27,7 +27,7 @@
         ],
         "defaultPrompt": [
           "按 BB-Spec 接入当前项目，保留已有项目约束。",
-          "按 BB-Spec 继续当前任务，先核对断点、实际改动和验证结果。",
+          "按 BB-Spec 继续当前任务，先核对需求和技术栈文档的批准、断点与改动。",
           "检查当前项目适用的开发规范，列出缺口，先不改文件。"
         ]
       }
